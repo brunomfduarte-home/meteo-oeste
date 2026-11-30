@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-30T00:05:41.919676+00:00",
-  "anchor": "2026-11-30T00:00:00+00:00",
+  "generatedAt": "2026-11-30T08:06:44.036982+00:00",
+  "anchor": "2026-11-30T08:00:00+00:00",
   "warnings": [],
   "last_valid_warnings": [],
   "issues": {},
@@ -9,10 +9,10 @@
       "source": "GFS",
       "window": "0–6 h",
       "metric": "Rajada",
-      "value": 8.6,
+      "value": 5.4,
       "level": 0,
-      "start": "2026-11-30T00:00:00+00:00",
-      "end": "2026-11-30T01:00:00+00:00"
+      "start": "2026-11-30T09:00:00+00:00",
+      "end": "2026-11-30T10:00:00+00:00"
     },
     {
       "source": "GFS",
@@ -20,23 +20,14 @@
       "metric": "Chuva 1h",
       "value": 0.0,
       "level": 0,
-      "start": "2026-11-30T00:00:00+00:00",
-      "end": "2026-11-30T01:00:00+00:00"
-    },
-    {
-      "source": "GFS",
-      "window": "0–6 h",
-      "metric": "Chuva 6h",
-      "value": 0.0,
-      "level": 0,
-      "start": "2026-11-30T00:00:00+00:00",
-      "end": "2026-11-30T06:00:00+00:00"
+      "start": "2026-11-30T08:00:00+00:00",
+      "end": "2026-11-30T09:00:00+00:00"
     },
     {
       "source": "GFS",
       "window": "0–24 h",
       "metric": "Rajada",
-      "value": 11.5,
+      "value": 11.9,
       "level": 0,
       "start": "2026-11-30T15:00:00+00:00",
       "end": "2026-11-30T16:00:00+00:00"
@@ -47,8 +38,8 @@
       "metric": "Chuva 1h",
       "value": 0.0,
       "level": 0,
-      "start": "2026-11-30T00:00:00+00:00",
-      "end": "2026-11-30T01:00:00+00:00"
+      "start": "2026-11-30T08:00:00+00:00",
+      "end": "2026-11-30T09:00:00+00:00"
     },
     {
       "source": "GFS",
@@ -56,17 +47,17 @@
       "metric": "Chuva 6h",
       "value": 0.0,
       "level": 0,
-      "start": "2026-11-30T00:00:00+00:00",
-      "end": "2026-11-30T06:00:00+00:00"
+      "start": "2026-11-30T12:00:00+00:00",
+      "end": "2026-11-30T18:00:00+00:00"
     },
     {
       "source": "GFS",
       "window": "24–48 h",
       "metric": "Rajada",
-      "value": 9.0,
+      "value": 9.4,
       "level": 0,
-      "start": "2026-12-01T11:00:00+00:00",
-      "end": "2026-12-01T12:00:00+00:00"
+      "start": "2026-12-01T12:00:00+00:00",
+      "end": "2026-12-01T13:00:00+00:00"
     },
     {
       "source": "GFS",
@@ -74,8 +65,8 @@
       "metric": "Chuva 1h",
       "value": 0.0,
       "level": 0,
-      "start": "2026-12-01T00:00:00+00:00",
-      "end": "2026-12-01T01:00:00+00:00"
+      "start": "2026-12-01T08:00:00+00:00",
+      "end": "2026-12-01T09:00:00+00:00"
     },
     {
       "source": "GFS",
@@ -83,160 +74,103 @@
       "metric": "Chuva 6h",
       "value": 0.0,
       "level": 0,
-      "start": "2026-12-01T00:00:00+00:00",
-      "end": "2026-12-01T06:00:00+00:00"
+      "start": "2026-12-01T12:00:00+00:00",
+      "end": "2026-12-01T18:00:00+00:00"
     },
     {
       "source": "GFS",
       "window": "48–72 h",
       "metric": "Rajada",
-      "value": 10.1,
+      "value": 19.1,
       "level": 0,
-      "start": "2026-12-02T10:00:00+00:00",
-      "end": "2026-12-02T11:00:00+00:00"
+      "start": "2026-12-03T07:00:00+00:00",
+      "end": "2026-12-03T08:00:00+00:00"
     },
     {
       "source": "GFS",
       "window": "48–72 h",
       "metric": "Chuva 1h",
       "value": 0.0,
-      "level": 0,
-      "start": "2026-12-02T00:00:00+00:00",
-      "end": "2026-12-02T01:00:00+00:00"
-    },
-    {
-      "source": "GFS",
-      "window": "48–72 h",
-      "metric": "Chuva 6h",
-      "value": 0.0,
-      "level": 0,
-      "start": "2026-12-02T00:00:00+00:00",
-      "end": "2026-12-02T06:00:00+00:00"
-    },
-    {
-      "source": "GFS",
-      "window": "+72 a +168 h",
-      "metric": "Rajada",
-      "value": 24.1,
-      "level": 0,
-      "start": "2026-12-03T08:00:00+00:00",
-      "end": "2026-12-03T09:00:00+00:00"
-    },
-    {
-      "source": "GFS",
-      "window": "+72 a +168 h",
-      "metric": "Chuva 6h",
-      "value": 0.0,
-      "level": 0,
-      "start": "2026-12-03T00:00:00+00:00",
-      "end": "2026-12-03T06:00:00+00:00"
-    },
-    {
-      "source": "ECMWF",
-      "window": "0–6 h",
-      "metric": "Rajada",
-      "value": 9.0,
-      "level": 0,
-      "start": "2026-11-30T00:00:00+00:00",
-      "end": "2026-11-30T01:00:00+00:00"
-    },
-    {
-      "source": "ECMWF",
-      "window": "0–6 h",
-      "metric": "Chuva 6h",
-      "value": 0.0,
-      "level": 0,
-      "start": "2026-11-30T00:00:00+00:00",
-      "end": "2026-11-30T06:00:00+00:00"
-    },
-    {
-      "source": "ECMWF",
-      "window": "0–24 h",
-      "metric": "Rajada",
-      "value": 19.8,
-      "level": 0,
-      "start": "2026-11-30T13:00:00+00:00",
-      "end": "2026-11-30T14:00:00+00:00"
-    },
-    {
-      "source": "ECMWF",
-      "window": "0–24 h",
-      "metric": "Chuva 6h",
-      "value": 0.0,
-      "level": 0,
-      "start": "2026-11-30T00:00:00+00:00",
-      "end": "2026-11-30T06:00:00+00:00"
-    },
-    {
-      "source": "ECMWF",
-      "window": "24–48 h",
-      "metric": "Rajada",
-      "value": 21.2,
-      "level": 0,
-      "start": "2026-12-01T09:00:00+00:00",
-      "end": "2026-12-01T10:00:00+00:00"
-    },
-    {
-      "source": "ECMWF",
-      "window": "24–48 h",
-      "metric": "Chuva 6h",
-      "value": 0.0,
-      "level": 0,
-      "start": "2026-12-01T00:00:00+00:00",
-      "end": "2026-12-01T06:00:00+00:00"
-    },
-    {
-      "source": "ECMWF",
-      "window": "48–72 h",
-      "metric": "Rajada",
-      "value": 23.8,
       "level": 0,
       "start": "2026-12-02T08:00:00+00:00",
       "end": "2026-12-02T09:00:00+00:00"
     },
     {
+      "source": "GFS",
+      "window": "48–72 h",
+      "metric": "Chuva 6h",
+      "value": 0.0,
+      "level": 0,
+      "start": "2026-12-02T12:00:00+00:00",
+      "end": "2026-12-02T18:00:00+00:00"
+    },
+    {
+      "source": "ECMWF",
+      "window": "0–6 h",
+      "metric": "Rajada",
+      "value": 15.8,
+      "level": 0,
+      "start": "2026-11-30T11:00:00+00:00",
+      "end": "2026-11-30T12:00:00+00:00"
+    },
+    {
+      "source": "ECMWF",
+      "window": "0–24 h",
+      "metric": "Rajada",
+      "value": 23.0,
+      "level": 0,
+      "start": "2026-12-01T07:00:00+00:00",
+      "end": "2026-12-01T08:00:00+00:00"
+    },
+    {
+      "source": "ECMWF",
+      "window": "0–24 h",
+      "metric": "Chuva 6h",
+      "value": 0.0,
+      "level": 0,
+      "start": "2026-11-30T12:00:00+00:00",
+      "end": "2026-11-30T18:00:00+00:00"
+    },
+    {
+      "source": "ECMWF",
+      "window": "24–48 h",
+      "metric": "Rajada",
+      "value": 24.5,
+      "level": 0,
+      "start": "2026-12-01T08:00:00+00:00",
+      "end": "2026-12-01T09:00:00+00:00"
+    },
+    {
+      "source": "ECMWF",
+      "window": "24–48 h",
+      "metric": "Chuva 6h",
+      "value": 0.0,
+      "level": 0,
+      "start": "2026-12-01T12:00:00+00:00",
+      "end": "2026-12-01T18:00:00+00:00"
+    },
+    {
+      "source": "ECMWF",
+      "window": "48–72 h",
+      "metric": "Rajada",
+      "value": 28.8,
+      "level": 0,
+      "start": "2026-12-03T07:00:00+00:00",
+      "end": "2026-12-03T08:00:00+00:00"
+    },
+    {
       "source": "ECMWF",
       "window": "48–72 h",
       "metric": "Chuva 6h",
       "value": 0.0,
       "level": 0,
-      "start": "2026-12-02T00:00:00+00:00",
-      "end": "2026-12-02T06:00:00+00:00"
-    },
-    {
-      "source": "ECMWF",
-      "window": "+72 a +168 h",
-      "metric": "Rajada",
-      "value": 35.6,
-      "level": 0,
-      "start": "2026-12-05T08:00:00+00:00",
-      "end": "2026-12-05T09:00:00+00:00"
-    },
-    {
-      "source": "ECMWF",
-      "window": "+72 a +168 h",
-      "metric": "Chuva 6h",
-      "value": 0.0,
-      "level": 0,
-      "start": "2026-12-03T00:00:00+00:00",
-      "end": "2026-12-03T06:00:00+00:00"
+      "start": "2026-12-02T12:00:00+00:00",
+      "end": "2026-12-02T18:00:00+00:00"
     },
     {
       "source": "NOAA GEFS",
       "window": "0–6 h",
       "metric": "Rajada",
-      "n": 31,
-      "N": 31,
-      "probability": {
-        "Amarelo": 0,
-        "Laranja": 0,
-        "Vermelho": 0
-      }
-    },
-    {
-      "source": "NOAA GEFS",
-      "window": "0–6 h",
-      "metric": "Chuva 6h",
       "n": 31,
       "N": 31,
       "probability": {
@@ -318,46 +252,10 @@
       }
     },
     {
-      "source": "NOAA GEFS",
-      "window": "+72 a +168 h",
-      "metric": "Rajada",
-      "n": 31,
-      "N": 31,
-      "probability": {
-        "Amarelo": 0,
-        "Laranja": 0,
-        "Vermelho": 0
-      }
-    },
-    {
-      "source": "NOAA GEFS",
-      "window": "+72 a +168 h",
-      "metric": "Chuva 6h",
-      "n": 31,
-      "N": 31,
-      "probability": {
-        "Amarelo": 0,
-        "Laranja": 0,
-        "Vermelho": 0
-      }
-    },
-    {
       "source": "ECMWF ENS",
       "window": "0–6 h",
       "metric": "Rajada",
       "n": 51,
-      "N": 51,
-      "probability": {
-        "Amarelo": 0,
-        "Laranja": 0,
-        "Vermelho": 0
-      }
-    },
-    {
-      "source": "ECMWF ENS",
-      "window": "0–6 h",
-      "metric": "Chuva 6h",
-      "n": 48,
       "N": 51,
       "probability": {
         "Amarelo": 0,
@@ -381,7 +279,7 @@
       "source": "ECMWF ENS",
       "window": "0–24 h",
       "metric": "Chuva 6h",
-      "n": 43,
+      "n": 51,
       "N": 51,
       "probability": {
         "Amarelo": 0,
@@ -405,7 +303,7 @@
       "source": "ECMWF ENS",
       "window": "24–48 h",
       "metric": "Chuva 6h",
-      "n": 49,
+      "n": 51,
       "N": 51,
       "probability": {
         "Amarelo": 0,
@@ -429,33 +327,13 @@
       "source": "ECMWF ENS",
       "window": "48–72 h",
       "metric": "Chuva 6h",
-      "n": 49,
+      "n": 50,
       "N": 51,
       "probability": {
         "Amarelo": 0,
         "Laranja": 0,
         "Vermelho": 0
       }
-    },
-    {
-      "source": "ECMWF ENS",
-      "window": "+72 a +168 h",
-      "metric": "Rajada",
-      "n": 51,
-      "N": 51,
-      "probability": {
-        "Amarelo": 0,
-        "Laranja": 0,
-        "Vermelho": 0
-      }
-    },
-    {
-      "source": "ECMWF ENS",
-      "window": "+72 a +168 h",
-      "metric": "Chuva 6h",
-      "n": 39,
-      "N": 51,
-      "probability": null
     }
   ],
   "signal_baseline": {
@@ -465,7 +343,7 @@
     },
     "Chuva 6h": {
       "level": 0,
-      "end": "2026-11-30T06:00:00+00:00"
+      "end": "2026-11-30T18:00:00+00:00"
     }
   },
   "extendedAt": "2026-11-30T00:05:41.919676+00:00",

@@ -19,6 +19,9 @@ STATIONS_URL = "https://api.ipma.pt/open-data/observation/meteorology/stations/s
 OBS_URL = "https://api.ipma.pt/open-data/observation/meteorology/stations/observations.json"
 VERIFY_HOURS = 12
 MIN_HOURS = 6
+VERIFY_STATIONS = 3
+CALM_WIND = 10   # km/h: abaixo disto (e sem chuva) a comparação do vento é pouco informativa
+CALM_RAIN = 1.0  # mm em 12 h
 VERIFY_MODELS = {"ECMWF": "ecmwf_ifs025", "GFS": "ncep_gfs_global", "ICON": "icon_seamless"}
 DIRECTIONS = {1: "N", 2: "NE", 3: "E", 4: "SE", 5: "S", 6: "SW", 7: "W", 8: "NW", 9: "N"}
 OBS_RAIN_LIMITS = [10, 21, 41]  # mm/1h, critérios IPMA (amarelo, laranja, vermelho)
@@ -81,16 +84,19 @@ def model_series(get_json, station, now):
     return out
 
 
-def verify(observed, models, now):
+def verify(samples, now):
+    """samples: lista de (observações da estação, séries dos modelos nessa estação)."""
     since = now - timedelta(hours=VERIFY_HOURS)
-    recent = [r for r in observed if r["t"] > since]
     result = {}
-    for name, by_time in models.items():
-        pairs = [(r, by_time[r["t"]]) for r in recent if r["t"] in by_time]
+    for name in VERIFY_MODELS:
+        pairs = [(r, models[name][r["t"]]) for observed, models in samples if name in models
+                 for r in observed if r["t"] > since and r["t"] in models[name]]
         wind = [abs(m["wind"] - o["wind"]) for o, m in pairs if o["wind"] is not None and m["wind"] is not None]
         press = [abs(m["pressure"] - o["pressure"]) for o, m in pairs
                  if o["pressure"] is not None and m["pressure"] is not None]
         rain = [(o["rain"], m["rain"]) for o, m in pairs if o["rain"] is not None and m["rain"] is not None]
+        if not pairs:
+            continue
         result[name] = {
             "hours": len(pairs),
             "wind_mae": round(sum(wind) / len(wind), 1) if len(wind) >= MIN_HOURS else None,
@@ -101,8 +107,11 @@ def verify(observed, models, now):
     return result
 
 
-def preferred(scores):
+def preferred(scores, calm=False):
     """Modelo preferencial só se tiver o menor erro de vento com margem ≥ 20 % e não for pior na pressão."""
+    if calm:
+        return None, ("Condições calmas e sem chuva: a comparação ainda não distingue os modelos, "
+                      "por isso nenhum é destacado.")
     wind = sorted((s["wind_mae"], k) for k, s in scores.items() if s["wind_mae"] is not None)
     if len(wind) < 2:
         return None, "Sem observações suficientes para comparar os modelos."
@@ -121,7 +130,7 @@ def collect(get_json, now):
     if not stations:
         raise ValueError("Sem estações IPMA no raio definido")
     obs = get_json(OBS_URL)
-    out, reference = [], None
+    out, samples = [], []
     for s in stations:
         rows = series(obs, s["id"])
         latest = next((r for r in reversed(rows) if any(r[k] is not None for k in ("wind", "rain", "pressure"))), None)
@@ -136,17 +145,22 @@ def collect(get_json, now):
                     "pressure": latest["pressure"], "temp": latest["temp"], "humidity": latest["humidity"],
                     "max_rain_1h": max(last24) if last24 else None,
                     "max_wind": max((r["wind"] for r in rows if r["wind"] is not None), default=None)})
-        if reference is None and sum(r["wind"] is not None for r in rows) >= MIN_HOURS:
-            reference = (s, rows)
+        if len(samples) < VERIFY_STATIONS and sum(r["wind"] is not None for r in rows) >= MIN_HOURS:
+            samples.append((s, rows))
     if not out:
         raise ValueError("Estações próximas sem observações recentes")
     report = {"stations": out, "verification": None}
-    if reference:
-        station, rows = reference
-        scores = verify(rows, model_series(get_json, station, now), now)
-        best, note = preferred(scores)
-        report["verification"] = {"station": station["name"], "km": station["km"], "hours": VERIFY_HOURS,
-                                  "scores": scores, "preferred": best, "note": note}
+    if samples:
+        pairs = [(rows, model_series(get_json, station, now)) for station, rows in samples]
+        scores = verify(pairs, now)
+        since = now - timedelta(hours=VERIFY_HOURS)
+        recent = [r for _, rows in samples for r in rows if r["t"] > since]
+        winds = [r["wind"] for r in recent if r["wind"] is not None]
+        rain = sum(r["rain"] for r in recent if r["rain"] is not None) / len(samples)
+        calm = (sum(winds) / len(winds) if winds else 0) < CALM_WIND and rain < CALM_RAIN
+        best, note = preferred(scores, calm)
+        report["verification"] = {"stations": [s["name"] for s, _ in samples], "hours": VERIFY_HOURS,
+                                  "scores": scores, "preferred": best, "note": note, "calm": calm}
     return report
 
 

@@ -131,11 +131,12 @@ def show_observed(observed):
         } for s in observed["stations"]], hide_index=True)
         v = observed.get("verification")
         if v:
-            st.markdown(f"**Modelos vs. observado** · {v['station']} ({v['km']} km), últimas {v['hours']} h")
+            where = ", ".join(v["stations"]) if "stations" in v else v.get("station", "")
+            st.markdown(f"**Modelos vs. observado** · {where} · últimas {v['hours']} h")
             st.dataframe([{
-                "Modelo": ("⭐ " if k == v["preferred"] else "") + k, "Horas comparadas": sc["hours"],
+                "Modelo": ("⭐ " if k == v["preferred"] else "") + k, "Horas × estações": sc["hours"],
                 "Erro médio vento": fmt(sc["wind_mae"], " km/h"), "Erro médio pressão": fmt(sc["pressure_mae"], " hPa"),
-                "Chuva prevista / observada": (f"{sc['rain_model']:g} / {sc['rain_obs']:g} mm"
+                "Chuva prevista / observada (soma)": (f"{sc['rain_model']:g} / {sc['rain_obs']:g} mm"
                                                if sc["rain_obs"] is not None else "—"),
             } for k, sc in v["scores"].items()], hide_index=True)
             (st.success if v["preferred"] else st.info)(v["note"])

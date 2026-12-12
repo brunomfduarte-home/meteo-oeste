@@ -27,11 +27,12 @@ CACHE_LOCAL_FILE = "/tmp/smpc_obidos_cache.json"
 def criar_sessao_http() -> requests.Session:
     sessao = requests.Session()
     retry = Retry(
-        total=4,
-        connect=4,
-        read=4,
+        total=1,
+        connect=1,
+        read=0,
         backoff_factor=1.5,
-        status_forcelist=[429, 500, 502, 503, 504],
+        status_forcelist=[502, 503, 504],
+        respect_retry_after_header=False,
         allowed_methods=["GET", "POST"],
     )
     adapter = HTTPAdapter(max_retries=retry)
@@ -81,21 +82,7 @@ def ler_cache_disco(chave: str):
 
 
 def gerar_dados_contingencia(past: int, forecast: int) -> pd.DataFrame:
-    base = datetime.now().replace(minute=0, second=0, microsecond=0) - timedelta(days=past)
-    horas = pd.date_range(start=base, periods=(past + forecast) * 24, freq="h")
-    n = len(horas)
-    return pd.DataFrame(
-        {
-            "Hora": horas,
-            "Precipitação (mm)": np.zeros(n),
-            "Vento (km/h)": np.full(n, 18.0),
-            "Rajada (km/h)": np.full(n, 28.0),
-            "Direção Vento (°)": np.full(n, 315.0),
-            "Temperatura (°C)": np.full(n, 16.0),
-            "Pressão (hPa)": np.full(n, 1016.0),
-            "Humidade (%)": np.full(n, 75.0),
-        }
-    )
+    return pd.DataFrame()
 
 
 def enviar_notificacao_push(
@@ -436,7 +423,7 @@ def obter_dados_cruzados(lat: float, lon: float, past: int, forecast: int):
         f"wind_direction_10m,temperature_2m,surface_pressure,relative_humidity_2m"
     )
     try:
-        res = SESSAO_HTTP.get(url, timeout=(10, 40))
+        res = SESSAO_HTTP.get(url, timeout=(3, 8))
         res.raise_for_status()
         data = res.json()
         h = data.get("hourly", {})
@@ -474,7 +461,7 @@ def obter_boletim_multimodelo_14d(lat: float, lon: float):
         f"&hourly=precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m,relative_humidity_2m"
     )
     try:
-        res = SESSAO_HTTP.get(url, timeout=(10, 40))
+        res = SESSAO_HTTP.get(url, timeout=(3, 8))
         res.raise_for_status()
         data = res.json()
         h = data.get("hourly", {})
@@ -527,11 +514,15 @@ with st.spinner("A sincronizar telemetria e modelos numéricos..."):
             if orig_sub != "online":
                 origem_dados = orig_sub
                 ts_origem = ts_sub
-            dfs.append(df_sub.set_index("Hora"))
-        df = pd.concat(dfs).groupby("Hora").mean().reset_index()
+            if not df_sub.empty:
+                dfs.append(df_sub.set_index("Hora"))
+        df = pd.concat(dfs).groupby("Hora").mean().reset_index() if dfs else pd.DataFrame()
     else:
         df, origem_dados, ts_origem = obter_dados_cruzados(lat_analise, lon_analise, dias_historico, dias_previsao)
 
+    if df.empty:
+        st.error("Dados meteorológicos indisponíveis e sem previsão válida em cache. Tente novamente mais tarde. Não é possível avaliar o risco.")
+        st.stop()
     df_14d, origem_14d = obter_boletim_multimodelo_14d(lat_analise, lon_analise)
 
 if origem_dados == "cache_disco":

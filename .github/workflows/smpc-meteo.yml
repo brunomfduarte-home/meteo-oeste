@@ -24,18 +24,17 @@ jobs:
           branch=refs/heads/meteo-data
           git config user.name 'SMPC Meteorologia'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          parent=()
           status=0
           git ls-remote --exit-code origin "$branch" || status=$?
           if [ "$status" -eq 0 ]; then
             git fetch --no-tags origin "$branch"
             git show FETCH_HEAD:snapshot.json > "$RUNNER_TEMP/meteo-previous.json"
-            parent=(-p "$(git rev-parse FETCH_HEAD)")
           elif [ "$status" -ne 2 ]; then
             exit "$status"
           fi
           python smpc_meteo.py --previous "$RUNNER_TEMP/meteo-previous.json" --output "$RUNNER_TEMP/meteo-snapshot.json"
           blob=$(git hash-object -w "$RUNNER_TEMP/meteo-snapshot.json")
           tree=$(printf '100644 blob %s\tsnapshot.json\n' "$blob" | git mktree)
-          commit=$(git commit-tree "$tree" "${parent[@]}" -m "Reanálise meteorológica de Óbidos")
-          git push origin "$commit:$branch"
+          # Um único commit sem histórico: evita acumular um commit por hora no repositório.
+          commit=$(git commit-tree "$tree" -m "Reanálise meteorológica de Óbidos")
+          git push --force origin "$commit:$branch"

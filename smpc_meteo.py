@@ -236,6 +236,9 @@ def run(previous, now=None):
               "extendedRows": [r for r in rows if r["window"] == "+72 a +168 h"]
                               if extended else previous.get("extendedRows", []),
               "extendedIssues": issues if extended else previous.get("extendedIssues", {})}
+    prior_failures = previous.get("consecutive_failures", {})
+    report["consecutive_failures"] = {name: (prior_failures.get(name, 0) + 1) if name in issues else 0
+                                      for name in ["IPMA", *active]}
     report["changes"] = material(previous, report)
     before = previous.get("last_valid_warnings") or []
     live_keys = {warning_key(w) for w in official or []}

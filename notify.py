@@ -1,0 +1,85 @@
+"""Envia alertas (ntfy e/ou Telegram) a partir do snapshot, só quando há alterações.
+
+Corre no GitHub Actions depois de o snapshot ser guardado. As alterações já são calculadas
+face à execução anterior, por isso cada alteração é enviada uma única vez.
+Configuração por secrets: SMPC_NTFY_TOPIC (e opcionalmente SMPC_NTFY_SERVER, SMPC_NTFY_TOKEN),
+SMPC_TELEGRAM_TOKEN e SMPC_TELEGRAM_CHAT. Sem secrets configurados, não envia nada.
+"""
+import json
+import os
+import sys
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+from smpc_meteo import local
+
+FAILURE_ALERT_AT = 3
+WARN_URL = "https://www.ipma.pt/pt/otempo/prev-sam/"
+
+
+def build(report):
+    lines = list(report.get("changes", []))
+    for source, count in sorted(report.get("consecutive_failures", {}).items()):
+        if count == FAILURE_ALERT_AT:
+            lines.append(f"Monitor: {source} sem dados há {count} execuções seguidas.")
+    if not lines:
+        return None
+    text = " ".join(lines)
+    priority = 5 if "Vermelho" in text else 4 if "Laranja" in text or "Depressão" in text else 3
+    body = [f"Reanálise: {local(report['generatedAt'])}", *lines]
+    top = (report.get("storm") or {}).get("scenarios") or []
+    if top and any(line.startswith("Depressão") for line in lines):
+        alt = [f"{s['scenario']} ({s['share']:.0%})" for s in top[1:3]]
+        if alt:
+            body.append("Alternativas: " + "; ".join(alt))
+        body.append(report["storm"].get("agreement", ""))
+    body.append("Validar antes de difundir. Avisos oficiais: " + WARN_URL)
+    if os.getenv("SMPC_APP_URL"):
+        body.append("Painel: " + os.environ["SMPC_APP_URL"])
+    return "SMPC Óbidos · Meteorologia", "\n".join(x for x in body if x), priority
+
+
+def post(url, data, headers):
+    with urlopen(Request(url, data=data, headers=headers, method="POST"), timeout=20) as r:
+        if r.status >= 300:
+            raise OSError(f"HTTP {r.status}")
+
+
+def main(path):
+    report = json.load(open(path, encoding="utf-8"))
+    message = build(report)
+    if not message:
+        print("Sem alterações para notificar.")
+        return 0
+    title, body, priority = message
+    sent, failed = [], []
+    topic = os.getenv("SMPC_NTFY_TOPIC", "").strip()
+    if topic:
+        server = (os.getenv("SMPC_NTFY_SERVER") or "https://ntfy.sh").rstrip("/")
+        headers = {"Title": title, "Priority": str(priority),  # o título só usa caracteres latin-1
+                   "Tags": "warning"}
+        if os.getenv("SMPC_NTFY_TOKEN"):
+            headers["Authorization"] = f"Bearer {os.environ['SMPC_NTFY_TOKEN']}"
+        try:
+            post(f"{server}/{quote(topic)}", body.encode("utf-8"), headers)
+            sent.append("ntfy")
+        except Exception as error:
+            failed.append(f"ntfy: {error}")
+    token, chat = os.getenv("SMPC_TELEGRAM_TOKEN", ""), os.getenv("SMPC_TELEGRAM_CHAT", "")
+    if token and chat:
+        try:
+            post(f"https://api.telegram.org/bot{token}/sendMessage",
+                 json.dumps({"chat_id": chat, "text": f"{title}\n\n{body}"}).encode("utf-8"),
+                 {"Content-Type": "application/json"})
+            sent.append("Telegram")
+        except Exception as error:
+            failed.append(f"Telegram: {type(error).__name__}")
+    print(f"Enviado: {', '.join(sent) or 'nenhum canal configurado'}")
+    if failed:
+        print("Falhas: " + "; ".join(failed), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1]))

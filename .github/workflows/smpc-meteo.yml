@@ -1,6 +1,14 @@
 name: Meteorologia SMPC Óbidos
 on:
   workflow_dispatch:
+    inputs:
+      forcar_trajetorias:
+        description: 'Calcular trajetórias de depressões mesmo sem sinal de tempestade (teste)'
+        type: boolean
+        default: false
+  # O GitHub não garante a hora certa das execuções agendadas (na prática tem corrido
+  # 1 a 3 vezes por dia). Para cadência horária fiável, dispare workflow_dispatch a partir
+  # de um agendador externo (ver README).
   schedule:
     - cron: '12 * * * *'
 permissions:
@@ -11,7 +19,7 @@ concurrency:
 jobs:
   reanalise:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,6 +27,8 @@ jobs:
           python-version: '3.12'
       - name: Reanalisar e guardar na branch meteo-data
         shell: bash
+        env:
+          FORCAR_TRAJETORIAS: ${{ inputs.forcar_trajetorias }}
         run: |
           set -euo pipefail
           branch=refs/heads/meteo-data
@@ -32,9 +42,22 @@ jobs:
           elif [ "$status" -ne 2 ]; then
             exit "$status"
           fi
-          python smpc_meteo.py --previous "$RUNNER_TEMP/meteo-previous.json" --output "$RUNNER_TEMP/meteo-snapshot.json"
+          extra=()
+          if [ "${FORCAR_TRAJETORIAS:-false}" = "true" ]; then
+            extra=(--force-storm)
+          fi
+          python smpc_meteo.py --previous "$RUNNER_TEMP/meteo-previous.json" --output "$RUNNER_TEMP/meteo-snapshot.json" "${extra[@]}"
           blob=$(git hash-object -w "$RUNNER_TEMP/meteo-snapshot.json")
           tree=$(printf '100644 blob %s\tsnapshot.json\n' "$blob" | git mktree)
           # Um único commit sem histórico: evita acumular um commit por hora no repositório.
           commit=$(git commit-tree "$tree" -m "Reanálise meteorológica de Óbidos")
           git push --force origin "$commit:$branch"
+      - name: Enviar alertas (ntfy / Telegram)
+        env:
+          SMPC_NTFY_TOPIC: ${{ secrets.SMPC_NTFY_TOPIC }}
+          SMPC_NTFY_SERVER: ${{ secrets.SMPC_NTFY_SERVER }}
+          SMPC_NTFY_TOKEN: ${{ secrets.SMPC_NTFY_TOKEN }}
+          SMPC_TELEGRAM_TOKEN: ${{ secrets.SMPC_TELEGRAM_TOKEN }}
+          SMPC_TELEGRAM_CHAT: ${{ secrets.SMPC_TELEGRAM_CHAT }}
+          SMPC_APP_URL: https://meteo-oeste-smpc-obidos.streamlit.app/
+        run: python notify.py "$RUNNER_TEMP/meteo-snapshot.json"

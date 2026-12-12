@@ -6,7 +6,10 @@ import re
 
 import streamlit as st
 
-from smpc_meteo import CRITERIOS, ICONS, LEVELS, LIMITS, dt, get_json, local
+import pydeck as pdk
+
+from smpc_meteo import CRITERIOS, ICONS, LEVELS, LIMITS, dt, get_json, local, run
+from storm import NO_STORM, OBIDOS
 
 st.set_page_config(page_title="Meteorologia · SMPC Óbidos", page_icon="🌦️", layout="wide")
 st.title("🌦️ Meteorologia · SMPC Óbidos")
@@ -28,6 +31,75 @@ def read_snapshot(repo, _token):
     return json.loads(Path("snapshot.json").read_text(encoding="utf-8"))
 
 
+@st.cache_data(ttl=900, show_spinner="A recalcular a análise com os dados mais recentes…")
+def live_report(_previous, stamp):
+    """Recalcula no painel quando a tarefa agendada está atrasada (sem trajetórias, que são pesadas)."""
+    return run(_previous, tracks=False)
+
+
+SCENARIO_COLORS = {"Passagem a norte / noroeste": [31, 119, 180], "Passagem a oeste / sudoeste": [148, 103, 189],
+                   "Passagem a sul / interior": [214, 39, 40], "Sobre a região": [255, 127, 14]}
+MODEL_COLORS = {"ECMWF": [0, 90, 200], "GFS": [200, 30, 30], "ICON": [20, 140, 60]}
+
+
+def show_storm(storm):
+    st.subheader("🌀 Depressões · trajetórias prováveis")
+    if not storm:
+        st.caption("Sem sinal de vento forte nos modelos nem aviso IPMA de vento/agitação: trajetórias não calculadas.")
+        return
+    st.caption(f"Cálculo: {local(storm['generatedAt'])} · Motivo: {'; '.join(storm['reasons'])} · "
+               "Centro de baixa pressão seguido de 6 em 6 h, grelha de 2° (ECMWF, GFS, ICON, ECMWF ENS, NOAA GEFS).")
+    for name, error in storm.get("issues", {}).items():
+        st.warning(f"{name}: sem dados para trajetórias ({error[:80]}).")
+    if storm.get("error"):
+        st.warning(storm["error"])
+    scenarios = storm.get("scenarios", [])
+    if scenarios:
+        top = scenarios[0]
+        if top["scenario"] == NO_STORM:
+            st.info(storm["agreement"])
+        else:
+            st.markdown(f"**Cenário mais provável: {top['scenario']}** · máxima aproximação "
+                        f"~{local(top['t_median'])} (entre {local(top['t_early'])} e {local(top['t_late'])}) · "
+                        f"~{top['km_median']} km de Óbidos · pressão central ~{top['p_median']:g} hPa")
+            st.write(storm["agreement"])
+        st.dataframe([{
+            "Cenário": s["scenario"], "Membros": f"{s['n']}/{storm['n_members']} ({s['share']:.0%})",
+            "Máxima aproximação (mediana)": local(s["t_median"]) if "t_median" in s else "—",
+            "Intervalo (10–90 %)": f"{local(s['t_early'])} – {local(s['t_late'])}" if "t_early" in s else "—",
+            "Distância mediana": f"{s['km_median']} km" if "km_median" in s else "—",
+            "Pressão central (mediana / mín.)": f"{s['p_median']:g} / {s['p_min']:g} hPa" if "p_median" in s else "—",
+            "Modelos determinísticos": ", ".join(s["models"]) or "—",
+        } for s in scenarios], hide_index=True)
+    det = storm.get("deterministic", {})
+    if det:
+        st.caption("Determinísticos: " + " · ".join(
+            f"{k}: {v['closest']['sector'].lower()}, {local(v['closest']['t'])}, {v['closest']['km']} km, "
+            f"{v['closest']['p']:g} hPa" if v else f"{k}: sem depressão relevante" for k, v in det.items()))
+    layers = [pdk.Layer("PathLayer", data=[{"path": m["path"], "color": SCENARIO_COLORS.get(m["scenario"], [120, 120, 120]) + [60],
+                                            "name": f"{m['source']} · {m['scenario']}"} for m in storm.get("members", [])],
+                        get_path="path", get_color="color", width_min_pixels=1, pickable=True)]
+    layers.append(pdk.Layer("PathLayer", data=[{"path": [[p["lon"], p["lat"]] for p in v["points"]],
+                                                "color": MODEL_COLORS.get(k, [0, 0, 0]), "name": k}
+                                               for k, v in det.items() if v],
+                            get_path="path", get_color="color", width_min_pixels=3, pickable=True))
+    best = [s for s in scenarios if s.get("path")]
+    if best:
+        layers.append(pdk.Layer("PathLayer", data=[{"path": [[p["lon"], p["lat"]] for p in best[0]["path"]],
+                                                    "name": f"Mais provável · {best[0]['scenario']}"}],
+                                get_path="path", get_color=[0, 0, 0], width_min_pixels=5, pickable=True))
+        layers.append(pdk.Layer("ScatterplotLayer", data=[{"lon": p["lon"], "lat": p["lat"],
+                                                           "name": f"{local(p['t'])} · {p['p']:g} hPa"} for p in best[0]["path"]],
+                                get_position=["lon", "lat"], get_fill_color=[0, 0, 0], radius_min_pixels=4, pickable=True))
+    layers.append(pdk.Layer("ScatterplotLayer", data=[{"lon": OBIDOS[1], "lat": OBIDOS[0], "name": "Óbidos"}],
+                            get_position=["lon", "lat"], get_fill_color=[255, 200, 0], radius_min_pixels=7, pickable=True))
+    st.pydeck_chart(pdk.Deck(layers=layers, initial_view_state=pdk.ViewState(latitude=42, longitude=-14, zoom=3.2),
+                             tooltip={"text": "{name}"}))
+    st.caption("Linhas finas: membros dos ensembles, coloridos por cenário. Linhas grossas: ECMWF (azul), GFS (vermelho), "
+               "ICON (verde). Preto: trajetória mediana do cenário mais provável. Nenhum modelo é destacado como "
+               "preferencial: o painel ainda não compara os modelos com observações.")
+
+
 def setting(key):
     if os.getenv(key):
         return os.environ[key]
@@ -43,11 +115,23 @@ def panel():
         read_snapshot.clear()
     try:
         report = read_snapshot(setting("SMPC_REPO") or DEFAULT_REPO, setting("SMPC_GITHUB_TOKEN"))
-        age = datetime.now(timezone.utc) - dt(report["generatedAt"])
+        dt(report["generatedAt"])
     except (OSError, ValueError, KeyError):
-        st.error("⛔ SEM DADOS · Não foi possível ler a análise. Consulte diretamente os avisos do IPMA.")
+        report = None
+    if report is None or datetime.now(timezone.utc) - dt(report["generatedAt"]) > timedelta(minutes=95):
+        try:
+            live = live_report(report or {}, report["generatedAt"] if report else "")
+            if live["rows"] or live["warnings"] is not None:
+                st.info("A tarefa agendada está atrasada; esta análise foi recalculada no painel. "
+                        + (f"Última análise agendada: {local(report['generatedAt'])}." if report else ""))
+                report = live
+        except Exception:
+            pass
+    if report is None:
+        st.error("⛔ SEM DADOS · Não foi possível ler nem recalcular a análise. Consulte diretamente os avisos do IPMA.")
         st.link_button("Abrir avisos IPMA", WARN_URL)
         return
+    age = datetime.now(timezone.utc) - dt(report["generatedAt"])
     if age > MAX_AGE:
         st.error(f"⛔ SEM DADOS · Última análise válida: {local(report['generatedAt'])} (mais de 6 h). "
                  "Não use estes valores para decisão; consulte diretamente o IPMA.")
@@ -147,6 +231,8 @@ def panel():
         else:
             st.info("Dados insuficientes para esta janela.")
 
+
+    show_storm(report.get("storm"))
 
     tech, public, events = st.tabs(["🧭 Técnicos SMPC", "🏠 População", "🎪 Eventos ao ar livre"])
     short = [r for r in report["rows"] if r["window"] != "+72 a +168 h"]

@@ -10,6 +10,8 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+import storm
+
 UTC = timezone.utc
 H = timedelta(hours=1)
 LISBON = ZoneInfo("Europe/Lisbon")
@@ -187,10 +189,18 @@ def material(previous, report):
         if current["level"] >= 2 and (not before or before["level"] != current["level"]
                 or abs(dt(current["end"]) - dt(before["end"])) >= 3*H):
             changes.append(f"Previsão: {metric} · sinal concordante · {local(current['end'])}")
+    def top(s):
+        return s["scenarios"][0] if s and s.get("scenarios") else None
+    new_top, old_top = top(report.get("storm")), top(previous.get("storm"))
+    if (new_top and new_top["scenario"] != storm.NO_STORM and
+            (not old_top or old_top["scenario"] != new_top["scenario"])):
+        changes.append(f"Depressão: cenário mais provável {new_top['scenario'].lower()} · "
+                       f"máxima aproximação ~{local(new_top['t_median'])} · "
+                       f"{new_top['share']:.0%} dos membros · pressão central ~{new_top['p_median']:g} hPa")
     return sorted(set(changes))
 
 
-def run(previous, now=None):
+def run(previous, now=None, tracks=True, force_storm=False):
     now = now or datetime.now(UTC)
     hour = now.replace(minute=0, second=0, microsecond=0)
     # Inclui a hora em curso; os gráficos representam intervalos, não observações.
@@ -229,13 +239,29 @@ def run(previous, now=None):
             a, b = picks.values()
             agreed = min(a["level"], b["level"]) if abs(dt(a["end"]) - dt(b["end"])) <= 3*H else 0
             signals[metric] = {"level": agreed, "end": a["end"]}
+    reasons = storm.triggers(rows, official)
+    if force_storm and not reasons:
+        reasons = ["Cálculo forçado manualmente"]
+    prior_storm = previous.get("storm")
+    storm_report = None
+    if reasons:
+        storm_report = prior_storm
+        recent = (prior_storm and not force_storm and
+                  now - dt(prior_storm["generatedAt"]) < 6 * H)  # limita o consumo da API (grelha de 308 pontos)
+        if tracks and not recent:
+            try:
+                with ThreadPoolExecutor(max_workers=5) as pool:
+                    storm_report = storm.analyse(get_json, now, reasons, pool)
+            except Exception as error:
+                issues["Trajetórias"] = str(error)
     report = {"generatedAt": now.isoformat(), "anchor": hour.isoformat(), "warnings": official,
               "last_valid_warnings": official if official is not None else previous.get("last_valid_warnings"),
               "issues": issues, "rows": rows, "signal_baseline": signals,
               "extendedAt": now.isoformat() if extended else previous.get("extendedAt"),
               "extendedRows": [r for r in rows if r["window"] == "+72 a +168 h"]
                               if extended else previous.get("extendedRows", []),
-              "extendedIssues": issues if extended else previous.get("extendedIssues", {})}
+              "extendedIssues": issues if extended else previous.get("extendedIssues", {}),
+              "storm": storm_report}
     prior_failures = previous.get("consecutive_failures", {})
     report["consecutive_failures"] = {name: (prior_failures.get(name, 0) + 1) if name in issues else 0
                                       for name in ["IPMA", *active]}
@@ -251,9 +277,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--previous", default="snapshot.json")
     parser.add_argument("--output", default="snapshot.json")
+    parser.add_argument("--force-storm", action="store_true",
+                        help="calcular trajetórias mesmo sem sinal de tempestade")
     args = parser.parse_args()
     previous = Path(args.previous)
-    result = run(json.loads(previous.read_text()) if previous.exists() else {})
+    result = run(json.loads(previous.read_text()) if previous.exists() else {},
+                 force_storm=args.force_storm)
     output = Path(args.output)
     temp = output.with_suffix(".tmp")
     temp.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -100,6 +100,54 @@ def show_storm(storm):
                "preferencial: o painel ainda não compara os modelos com observações.")
 
 
+RADAR_URL = ("https://embed.windy.com/embed2.html?lat=39.36&lon=-9.16&detailLat=39.36&detailLon=-9.16"
+             "&zoom=8&level=surface&overlay=radar&product=radar&menu=&message=true&marker=true&type=map"
+             "&location=coordinates&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1")
+IPMA_RADAR = "https://www.ipma.pt/pt/otempo/obs.remote/"
+
+
+def fmt(v, unit=""):
+    return "—" if v is None else f"{v:g}{unit}"
+
+
+def show_observed(observed):
+    st.subheader("📡 Observações em tempo real")
+    if not observed:
+        st.warning("Sem observações IPMA disponíveis nesta análise.")
+    else:
+        latest = max(dt(s["t"]) for s in observed["stations"])
+        age = datetime.now(timezone.utc) - latest
+        st.caption(f"Estações IPMA até {40} km de Óbidos · última observação {local(latest.isoformat())} "
+                   "(o IPMA publica com cerca de 1 h de atraso; não publica rajadas, só vento médio).")
+        if age > timedelta(hours=3):
+            st.warning("As observações têm mais de 3 h: confirme diretamente no IPMA.")
+        st.dataframe([{
+            "Estação": f"{s['name']} ({s['km']} km)", "Hora": local(s["t"]),
+            "Vento médio": f"{fmt(s['wind'], ' km/h')} {s['dir'] or ''}".strip(),
+            "Máx. vento 24 h": fmt(s["max_wind"], " km/h"),
+            "Chuva 1 h": fmt(s["rain_1h"], " mm"), "Chuva 6 h": fmt(s["rain_6h"], " mm"),
+            "Chuva 24 h": fmt(s["rain_24h"], " mm"), "Máx. 1 h (24 h)": fmt(s["max_rain_1h"], " mm"),
+            "Pressão": fmt(s["pressure"], " hPa"), "Temp.": fmt(s["temp"], " °C"),
+        } for s in observed["stations"]], hide_index=True)
+        v = observed.get("verification")
+        if v:
+            st.markdown(f"**Modelos vs. observado** · {v['station']} ({v['km']} km), últimas {v['hours']} h")
+            st.dataframe([{
+                "Modelo": ("⭐ " if k == v["preferred"] else "") + k, "Horas comparadas": sc["hours"],
+                "Erro médio vento": fmt(sc["wind_mae"], " km/h"), "Erro médio pressão": fmt(sc["pressure_mae"], " hPa"),
+                "Chuva prevista / observada": (f"{sc['rain_model']:g} / {sc['rain_obs']:g} mm"
+                                               if sc["rain_obs"] is not None else "—"),
+            } for k, sc in v["scores"].items()], hide_index=True)
+            (st.success if v["preferred"] else st.info)(v["note"])
+    with st.expander("Radar de precipitação (tempo real)", expanded=False):
+        if hasattr(st, "iframe"):
+            st.iframe(RADAR_URL, height=420)
+        else:  # versões antigas do Streamlit
+            import streamlit.components.v1 as components
+            components.iframe(RADAR_URL, height=420)
+        st.link_button("Radar oficial IPMA", IPMA_RADAR)
+
+
 def setting(key):
     if os.getenv(key):
         return os.environ[key]
@@ -232,6 +280,7 @@ def panel():
             st.info("Dados insuficientes para esta janela.")
 
 
+    show_observed(report.get("observed"))
     show_storm(report.get("storm"))
 
     tech, public, events = st.tabs(["🧭 Técnicos SMPC", "🏠 População", "🎪 Eventos ao ar livre"])

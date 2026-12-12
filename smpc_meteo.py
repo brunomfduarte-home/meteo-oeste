@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+import observations
 import storm
 
 UTC = timezone.utc
@@ -197,6 +198,7 @@ def material(previous, report):
         changes.append(f"Depressão: cenário mais provável {new_top['scenario'].lower()} · "
                        f"máxima aproximação ~{local(new_top['t_median'])} · "
                        f"{new_top['share']:.0%} dos membros · pressão central ~{new_top['p_median']:g} hPa")
+    changes += observations.changes(previous.get("observed"), report.get("observed"))
     return sorted(set(changes))
 
 
@@ -253,6 +255,11 @@ def run(previous, now=None, tracks=True, force_storm=False):
                 storm_report = storm.analyse(get_json, now, reasons)
             except Exception as error:
                 issues["Trajetórias"] = str(error)
+    try:
+        observed = observations.collect(get_json, now)
+    except Exception as error:
+        observed = None
+        issues["Observações IPMA"] = str(error)
     report = {"generatedAt": now.isoformat(), "anchor": hour.isoformat(), "warnings": official,
               "last_valid_warnings": official if official is not None else previous.get("last_valid_warnings"),
               "issues": issues, "rows": rows, "signal_baseline": signals,
@@ -260,10 +267,10 @@ def run(previous, now=None, tracks=True, force_storm=False):
               "extendedRows": [r for r in rows if r["window"] == "+72 a +168 h"]
                               if extended else previous.get("extendedRows", []),
               "extendedIssues": issues if extended else previous.get("extendedIssues", {}),
-              "storm": storm_report}
+              "storm": storm_report, "observed": observed}
     prior_failures = previous.get("consecutive_failures", {})
     report["consecutive_failures"] = {name: (prior_failures.get(name, 0) + 1) if name in issues else 0
-                                      for name in ["IPMA", *active]}
+                                      for name in ["IPMA", "Observações IPMA", *active]}
     report["changes"] = material(previous, report)
     before = previous.get("last_valid_warnings") or []
     live_keys = {warning_key(w) for w in official or []}

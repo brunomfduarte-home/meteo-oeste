@@ -6,6 +6,10 @@ on:
         description: 'Calcular trajetórias de depressões mesmo sem sinal de tempestade (teste)'
         type: boolean
         default: false
+      testar_alerta:
+        description: 'Enviar um alerta de teste para os canais configurados'
+        type: boolean
+        default: false
   # O GitHub não garante a hora certa das execuções agendadas (na prática tem corrido
   # 1 a 3 vezes por dia). Para cadência horária fiável, dispare workflow_dispatch a partir
   # de um agendador externo (ver README).
@@ -60,4 +64,5 @@ jobs:
           SMPC_TELEGRAM_TOKEN: ${{ secrets.SMPC_TELEGRAM_TOKEN }}
           SMPC_TELEGRAM_CHAT: ${{ secrets.SMPC_TELEGRAM_CHAT }}
           SMPC_APP_URL: https://meteo-oeste-smpc-obidos.streamlit.app/
+          SMPC_TEST_ALERT: ${{ inputs.testar_alerta }}
         run: python notify.py "$RUNNER_TEMP/meteo-snapshot.json"

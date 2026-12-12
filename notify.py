@@ -48,6 +48,10 @@ def post(url, data, headers):
 def main(path):
     report = json.load(open(path, encoding="utf-8"))
     message = build(report)
+    if os.getenv("SMPC_TEST_ALERT") == "true":
+        message = ("SMPC Óbidos · Teste de alertas",
+                   f"Alerta de teste. A ligação GitHub → telemóvel está a funcionar.\n"
+                   f"Reanálise: {local(report['generatedAt'])}", 3)
     if not message:
         print("Sem alterações para notificar.")
         return 0
@@ -75,6 +79,9 @@ def main(path):
         except Exception as error:
             failed.append(f"Telegram: {type(error).__name__}")
     print(f"Enviado: {', '.join(sent) or 'nenhum canal configurado'}")
+    if not sent and not failed and os.getenv("SMPC_TEST_ALERT") == "true":
+        print("Teste pedido mas nenhum canal está configurado (falta o segredo SMPC_NTFY_TOPIC).", file=sys.stderr)
+        return 1
     if failed:
         print("Falhas: " + "; ".join(failed), file=sys.stderr)
         return 1

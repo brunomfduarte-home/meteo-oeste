@@ -9,7 +9,7 @@ alternativas, com horários, distância, pressão central e grau de concordânci
 import math
 import statistics
 import time
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
@@ -55,7 +55,7 @@ def sector(center, distance):
 
 
 def call(get_json, url, wait=65):
-    """Pedido com nova tentativa quando o Open-Meteo limita o ritmo (HTTP 429)."""
+    """Pedido com nova tentativa em HTTP 429 (limite de ritmo) e em falhas de ligação."""
     for attempt in range(3):
         try:
             return get_json(url)
@@ -63,6 +63,10 @@ def call(get_json, url, wait=65):
             if error.code != 429 or attempt == 2:
                 raise
             time.sleep(wait)
+        except (URLError, TimeoutError, OSError):
+            if attempt == 2:
+                raise
+            time.sleep(10)
 
 
 def fetch(get_json, service, model, ensemble, now):

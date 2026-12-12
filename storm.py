@@ -1,6 +1,6 @@
 """Trajetórias prováveis de depressões que possam afetar Óbidos.
 
-Segue o centro de baixa pressão (pressão ao nível médio do mar) numa grelha de 2° sobre o
+Segue o centro de baixa pressão (pressão ao nível médio do mar) numa grelha de 3° sobre o
 Atlântico Nordeste e a Península Ibérica, em modelos determinísticos (ECMWF, GFS, ICON) e
 em ensembles (ECMWF ENS, NOAA GEFS). Os membros dos ensembles são agrupados por cenário
 (setor de passagem em relação a Óbidos) para obter a trajetória mais provável e as
@@ -8,13 +8,15 @@ alternativas, com horários, distância, pressão central e grau de concordânci
 """
 import math
 import statistics
+import time
+from urllib.error import HTTPError
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 UTC = timezone.utc
 OBIDOS = (39.36, -9.16)
-STEP = 2
-LATS = list(range(30, 57, STEP))
+STEP = 3  # grelha de 3° (150 pontos): suficiente para depressões sinópticas e dentro dos limites do Open-Meteo
+LATS = list(range(30, 58, STEP))
 LONS = list(range(-36, 7, STEP))
 GRID = [(la, lo) for la in LATS for lo in LONS]
 DAYS = 5
@@ -52,19 +54,30 @@ def sector(center, distance):
     return "Passagem a sul / interior"
 
 
+def call(get_json, url, wait=65):
+    """Pedido com nova tentativa quando o Open-Meteo limita o ritmo (HTTP 429)."""
+    for attempt in range(3):
+        try:
+            return get_json(url)
+        except HTTPError as error:
+            if error.code != 429 or attempt == 2:
+                raise
+            time.sleep(wait)
+
+
 def fetch(get_json, service, model, ensemble, now):
     """Devolve (tempos de 6 em 6 h, {membro: [[p por ponto] por tempo]})."""
     host = "api" if service == "forecast" else "ensemble-api"
     start = now.replace(minute=0, second=0, microsecond=0)
     fields, times = {}, None
-    for i in range(0, len(GRID), 80):
-        chunk = GRID[i:i + 80]
+    for i in range(0, len(GRID), 50):
+        chunk = GRID[i:i + 50]
         url = f"https://{host}.open-meteo.com/v1/{service}?" + urlencode({
             "latitude": ",".join(str(a) for a, _ in chunk),
             "longitude": ",".join(str(b) for _, b in chunk),
             "models": model, "timezone": "GMT", "forecast_days": DAYS, "hourly": "pressure_msl",
         })
-        data = get_json(url)
+        data = call(get_json, url)
         data = data if isinstance(data, list) else [data]
         if len(data) != len(chunk):
             raise ValueError("Resposta da grelha incompleta")
@@ -199,12 +212,11 @@ def agreement(top, deterministic, rows):
     return text
 
 
-def analyse(get_json, now, reasons, pool):
-    futures = {name: pool.submit(fetch, get_json, *spec, now) for name, spec in TRACK_SOURCES.items()}
+def analyse(get_json, now, reasons):
     deterministic, members, issues = {}, [], {}
-    for name, fut in futures.items():
+    for name, spec in TRACK_SOURCES.items():  # sequencial, para não exceder o limite por minuto
         try:
-            times, fields = fut.result()
+            times, fields = fetch(get_json, *spec, now)
         except Exception as error:
             issues[name] = str(error)
             continue

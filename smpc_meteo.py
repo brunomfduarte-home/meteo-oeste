@@ -247,11 +247,10 @@ def run(previous, now=None, tracks=True, force_storm=False):
     if reasons:
         storm_report = prior_storm
         recent = (prior_storm and not force_storm and
-                  now - dt(prior_storm["generatedAt"]) < 6 * H)  # limita o consumo da API (grelha de 308 pontos)
+                  now - dt(prior_storm["generatedAt"]) < 6 * H)  # limita o consumo da API (grelha de 150 pontos)
         if tracks and not recent:
             try:
-                with ThreadPoolExecutor(max_workers=5) as pool:
-                    storm_report = storm.analyse(get_json, now, reasons, pool)
+                storm_report = storm.analyse(get_json, now, reasons)
             except Exception as error:
                 issues["Trajetórias"] = str(error)
     report = {"generatedAt": now.isoformat(), "anchor": hour.isoformat(), "warnings": official,

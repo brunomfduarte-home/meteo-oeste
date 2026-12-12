@@ -48,7 +48,7 @@ def show_storm(storm):
         st.caption("Sem sinal de vento forte nos modelos nem aviso IPMA de vento/agitação: trajetórias não calculadas.")
         return
     st.caption(f"Cálculo: {local(storm['generatedAt'])} · Motivo: {'; '.join(storm['reasons'])} · "
-               "Centro de baixa pressão seguido de 6 em 6 h, grelha de 2° (ECMWF, GFS, ICON, ECMWF ENS, NOAA GEFS).")
+               "Centro de baixa pressão seguido de 6 em 6 h, grelha de 3° (ECMWF, GFS, ICON, ECMWF ENS, NOAA GEFS).")
     for name, error in storm.get("issues", {}).items():
         st.warning(f"{name}: sem dados para trajetórias ({error[:80]}).")
     if storm.get("error"):

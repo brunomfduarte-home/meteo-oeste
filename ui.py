@@ -118,14 +118,22 @@ def cards(report):
             body = ""
             if lk:
                 body += (f"<div class='kv'><span>Mais provável</span><b>{lk['value']:g} {u} · "
-                         f"{LEVELS[lk['level']]}</b></div><div class='small'>pico ~{local(lk['t'])}</div>")
+                         f"{LEVELS[lk['level']]}</b></div>" +
+                         (f"<div class='small'>pico ~{local(lk['t'])}</div>" if lk["value"] > 0 else ""))
             if wr:
                 body += (f"<div class='kv'><span>Mais gravoso</span><b style='color:{COLORS[wr['level']]}'>"
                          f"{wr['value']:g} {u} · {LEVELS[wr['level']]}</b></div>"
                          f"<div class='small'>{wr['source']}</div>")
             a = item["agreement"]
+            tgt = LEVELS[a["target"]]
+            if not a["agree"]:
+                who = f"Todas as fontes abaixo de {tgt}."
+            elif not a["disagree"]:
+                who = f"Todas as fontes indicam {tgt} ou superior."
+            else:
+                who = f"Indicam ≥ {tgt}: {', '.join(a['agree'])} · abaixo: {', '.join(a['disagree'])}"
             body += (f"<div class='kv' style='margin-top:6px'><span>Concordância</span><b>{a['grade']}</b></div>"
-                     f"<div class='small'>A favor: {', '.join(a['agree']) or '—'} · Contra: {', '.join(a['disagree']) or '—'}</div>")
+                     f"<div class='small'>{who}</div>")
             if item.get("nowcast"):
                 body += f"<div class='small' style='margin-top:4px'>📡 {item['nowcast']}</div>"
             lim = LIMITS[item["metric"]]

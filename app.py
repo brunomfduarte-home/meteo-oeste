@@ -10,10 +10,13 @@ import pydeck as pdk
 
 from smpc_meteo import CRITERIOS, ICONS, LEVELS, LIMITS, dt, get_json, local, run
 from storm import NO_STORM, OBIDOS
+import ui
 
 st.set_page_config(page_title="Meteorologia · SMPC Óbidos", page_icon="🌦️", layout="wide")
+ui.css()
 st.title("🌦️ Meteorologia · SMPC Óbidos")
-st.caption("Painel de apoio à decisão · Hora de Portugal continental · Mensagens para validação")
+st.caption("Painel de apoio à decisão · hora de Portugal continental · próximas 72 h em destaque · "
+           "mensagens sempre para validação")
 WARN_URL = "https://www.ipma.pt/pt/otempo/prev-sam/"
 DEFAULT_REPO = "brunomfduarte-home/meteo-oeste"
 MAX_AGE = timedelta(hours=6)  # sem análise válida até 6 h → SEM DADOS
@@ -199,20 +202,9 @@ def panel():
                    " · ".join(f"{k}: {v}" for k, v in sorted(failures.items())))
 
     warnings = report["warnings"]
-    st.subheader("Avisos oficiais IPMA · Distrito de Leiria")
-    active = []
-    if warnings is None:
-        st.warning("Avisos indisponíveis nesta execução.")
-    else:
-        active = [w for w in warnings if dt(w["end"]) > datetime.now(timezone.utc)]
-        if not active:
-            st.caption("Sem avisos atuais ou futuros na resposta consultada. Consulte a fonte para confirmação.")
-        for w in active:
-            st.markdown(f"**{ICONS[w['level']]} {w['level']} · {w['phenomenon']}**")
-            st.write(f"{local(w['start'])} → {local(w['end'])} · Emissão: {w['issued'] or 'não indicada no feed'}")
-            if w["description"]:
-                st.write(w["description"])
-
+    ui.hero(report)
+    active = ui.official(report)
+    ui.cards(report)
 
     ADVICE = {
         "Rajada": ("Possíveis quedas de ramos e deslocação de objetos ou estruturas leves.",
@@ -281,18 +273,31 @@ def panel():
             st.info("Dados insuficientes para esta janela.")
 
 
-    show_observed(report.get("observed"))
-    show_storm(report.get("storm"))
-
-    tech, public, events = st.tabs(["🧭 Técnicos SMPC", "🏠 População", "🎪 Eventos ao ar livre"])
+    t_meteo, t_traj, t_obs, t_hist, public, events, tech = st.tabs(
+        ["📈 Meteogramas", "🌀 Trajetórias", "📡 Observado e radar", "📚 Eventos passados",
+         "🏠 Comunicado à população", "🎪 Eventos ao ar livre", "⚙️ Detalhe técnico"])
+    with t_meteo:
+        ui.meteograms(report)
+    with t_traj:
+        show_storm(report.get("storm"))
+    with t_obs:
+        show_observed(report.get("observed"))
+    with t_hist:
+        ui.past_events(report)
     short = [r for r in report["rows"] if r["window"] != "+72 a +168 h"]
     with tech:
+        st.subheader("Notificações desta análise")
+        for alert in report.get("alerts", []):
+            st.code(alert, language=None)
+        if not report.get("alerts"):
+            st.caption("Nenhuma notificação: só se notifica risco Laranja ou superior nas próximas 72 h "
+                       "(e o fim desse risco).")
         st.subheader("Alterações detetadas para revisão")
         for change in report["changes"]:
             st.write(change)
         if not report["changes"]:
             st.caption("Sem alteração detetada pelas regras implementadas.")
-        st.caption("A janela 0–6 h é previsão. Este pacote não confirma nowcast com radar, estações, satélite ou descargas.")
+        st.caption("A janela 0–6 h é previsão; as observações IPMA e o radar estão no separador «Observado e radar».")
         table(short)
         if report["changes"] and not stale:
             draft = (f"🧭 SMPC Óbidos · {local(report['generatedAt'])}\n" +

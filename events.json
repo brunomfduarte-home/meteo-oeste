@@ -1,0 +1,97 @@
+{
+  "_nota": "Catálogo de eventos extremos com impacto em Óbidos/Oeste. Valores de referência medidos em estações (não são valores no concelho). O SMPC pode acrescentar os seus próprios registos de ocorrências: cada evento precisa de id, nome, datas, parâmetro (Rajada, Chuva 1h ou Chuva 6h), valor de referência, consequências e fontes.",
+  "eventos": [
+    {
+      "id": "kristin-2026",
+      "nome": "Depressão Kristin",
+      "inicio": "2026-01-28",
+      "fim": "2026-01-28",
+      "parametro": "Rajada",
+      "referencia": {"valor": 149, "unidade": "km/h", "estacao": "Cabo Carvoeiro (Peniche), IPMA", "hora": "cerca das 04:00"},
+      "outros_valores": "Santa Cruz (Torres Vedras) 128,9 km/h; Leiria/aeródromo 142 km/h; Base Aérea de Monte Real 178 km/h (estação da Força Aérea)",
+      "consequencias_obidos": [
+        "Plano Municipal de Emergência de Proteção Civil de Óbidos ativado",
+        "Um bombeiro ferido durante o corte de uma árvore no concelho"
+      ],
+      "consequencias_regiao": [
+        "Oeste: cerca de 300 ocorrências, 41 deslocados, 6 desalojados e 4 feridos",
+        "Caldas da Rainha: árvore sobre a Linha do Oeste (circulação cortada) e sobre uma viatura na Estrada Atlântica",
+        "Leiria foi o distrito mais afetado; situação de calamidade decretada em cerca de 60 municípios"
+      ],
+      "fontes": [
+        {"titulo": "Rajada de maior intensidade registada pelo IPMA foi de 149 km/h no Cabo Carvoeiro (Renascença/Lusa)", "url": "https://rr.pt/noticia/pais/2026/01/28/rajada-de-maior-intensidade-registada-pelo-ipma-foi-de-149-kmhora-no-cabo-carvoeiro/457050/"},
+        {"titulo": "Dez estações registaram rajadas superiores a 120 km/h (RTP/Lusa)", "url": "https://www.rtp.pt/noticias/pais/dez-estacoes-meteorologicas-registaram-rajadas-de-vento-superiores-a-120-kmhora_n1714050"},
+        {"titulo": "Região Oeste regista 300 ocorrências, 41 deslocados, seis desalojados e quatro feridos (CM)", "url": "https://www.cmjornal.pt/portugal/amp/depressao-kristin-regiao-oeste-do-pais-regista-300-ocorrencias-41-deslocados-seis-desalojados-e-quatro-feridos"},
+        {"titulo": "Cerca de 2.600 ocorrências; planos municipais ativados, incluindo Óbidos (CM/Lusa)", "url": "https://www.cmjornal.pt/sociedade/clima/amp/cerca-de-2-600-ocorrencias-no-continente-devido-a-passagem-da-depressao-kristin"},
+        {"titulo": "Imagens dos estragos (ECO)", "url": "https://eco.sapo.pt/especiais/20-imagens-dos-estragos-causados-pela-tempestade/"}
+      ]
+    },
+    {
+      "id": "leonardo-2026",
+      "nome": "Depressão Leonardo",
+      "inicio": "2026-02-04",
+      "fim": "2026-02-05",
+      "parametro": "Chuva 6h",
+      "referencia": null,
+      "outros_valores": "Sem valor horário publicado para a região. Fevereiro de 2026 foi o mais chuvoso em 47 anos (241,7 mm em média no continente, 329 % do normal), depois de um janeiro também muito chuvoso: solos saturados e rios cheios antes do evento.",
+      "consequencias_obidos": [
+        "Cerca de 10 pessoas retiradas de casa por inundação",
+        "Rios Arnóia e Real galgaram as margens; água desde a Lagoa até Óbidos, passando por Amoreira, Vau e Sobral da Lagoa",
+        "Descarga da barragem do Arnóia (comportas automáticas abrem aos 31,45 m)",
+        "Cerca de uma dúzia de estradas municipais e nacionais cortadas, incluindo a N8 para as Caldas da Rainha",
+        "Hectares de terrenos agrícolas inundados; derrocadas pontuais",
+        "Comparável apenas às cheias de 2006, segundo o presidente da Câmara"
+      ],
+      "consequencias_regiao": [
+        "Em 04/02/2026 os 12 municípios do Oeste tinham o plano municipal de emergência ativado; nas 24 h anteriores, 22 pessoas foram retiradas por prevenção (risco de cheia ou deslizamento) e houve 12 desalojados no Oeste, nenhum em Óbidos"
+      ],
+      "fontes": [
+        {"titulo": "Dez pessoas retiradas de casa devido a inundações em Óbidos (RTP/Lusa)", "url": "https://www.rtp.pt/noticias/pais/dez-pessoas-retiradas-de-casa-devido-a-inundacoes-em-obidos_n1716293"},
+        {"titulo": "22 deslocados e 12 desalojados na região Oeste (RTP/Lusa)", "url": "https://www.rtp.pt/noticias/pais/22-deslocados-e-12-desalojados-na-regiao-oeste-nas-ultimas-24-horas_n1716121"},
+        {"titulo": "Boletim Climatológico de fevereiro de 2026 (IPMA)", "url": "https://www.ipma.pt/resources.www/docs/im.publicacoes/edicoes.online/20260316/upSTvEDqNFQRtdDSssWr/cli_20260201_20260228_pcl_mm_co_pt.pdf"},
+        {"titulo": "Comunicado n.º 2/2026 do SMPC Óbidos", "url": "https://www.cm-obidos.pt/cmobidos/uploads/writer_file/document/1937/comunicado_2_2026_smpc_obidos.pdf"}
+      ]
+    },
+    {
+      "id": "martinho-2025",
+      "nome": "Depressão Martinho",
+      "inicio": "2025-03-19",
+      "fim": "2025-03-20",
+      "parametro": "Rajada",
+      "referencia": {"valor": 137.9, "unidade": "km/h", "estacao": "Cabo Carvoeiro (Peniche), IPMA", "hora": "01:30 de 20/03"},
+      "outros_valores": "Cabo da Roca 169,2 km/h; aviso laranja de vento em vários distritos",
+      "consequencias_obidos": [
+        "Parte da cobertura do Parque Tecnológico de Óbidos arrancada pelo vento; infiltrações nas empresas",
+        "Três empresas realojadas em instalações municipais"
+      ],
+      "consequencias_regiao": [
+        "Oeste: 316 ocorrências entre as 12:00 de 19/03 e as 07:00 de 20/03 (quedas de árvores, estruturas e cabos)",
+        "Continente: cerca de 8.600 ocorrências; Lisboa e Vale do Tejo foi a região mais afetada"
+      ],
+      "fontes": [
+        {"titulo": "Rajada mais intensa foi de 169,2 km/h no Cabo da Roca; 137,9 km/h no Cabo Carvoeiro (Observador)", "url": "https://observador.pt/2025/03/20/mau-tempo-rajada-mais-intensa-foi-de-1692-quilometros-por-hora-no-cabo-da-roca/"},
+        {"titulo": "Parte da cobertura do Parque Tecnológico de Óbidos arrancada pelo vento (Notícias ao Minuto/Lusa)", "url": "https://www.noticiasaominuto.com/pais/2750837/parte-da-cobertura-do-parque-tecnologico-de-obidos-arrancada-pelo-vento"},
+        {"titulo": "Depressão Martinho provocou mais de oito mil ocorrências (Renascença)", "url": "https://rr.pt/noticia/amp/pais/2025/03/20/depressao-martinho-provocou-mais-de-oito-mil-ocorrencias-ate-as-22h00-de-quinta-feira/418310/"}
+      ]
+    },
+    {
+      "id": "leslie-2018",
+      "nome": "Tempestade Leslie",
+      "inicio": "2018-10-13",
+      "fim": "2018-10-14",
+      "parametro": "Rajada",
+      "referencia": {"valor": 176, "unidade": "km/h", "estacao": "Figueira da Foz/Vila Verde, IPMA (fora do Oeste)", "hora": "22:40 de 13/10"},
+      "outros_valores": "Aviso vermelho em 13 distritos, incluindo Leiria e Lisboa",
+      "consequencias_obidos": [],
+      "consequencias_regiao": [
+        "Distritos de Leiria, Coimbra e Lisboa entre os mais afetados; 61 desalojados no país (1 no distrito de Leiria) e 28 feridos ligeiros",
+        "Mais de 300 mil clientes sem eletricidade"
+      ],
+      "fontes": [
+        {"titulo": "Rajada na Figueira da Foz foi a maior registada em Portugal (DN)", "url": "https://www.dn.pt/pais/interior/mau-tempo-rajada-de-vento-na-figueira-da-foz-foi-a-maior-registada-em-portugal-9999823.html"},
+        {"titulo": "Queda de árvores, desalojados e milhares sem eletricidade (Observador)", "url": "https://observador.pt/2018/10/14/queda-de-arvores-alguns-desalojados-e-milhares-de-portugueses-sem-eletricidade-o-leslie-atravessou-portugal/"},
+        {"titulo": "Furacão Leslie: 13 distritos em aviso vermelho (Renascença)", "url": "https://rr.pt/noticia/127381/furacao-leslie-13-distritos-em-aviso-vermelho"}
+      ]
+    }
+  ]
+}

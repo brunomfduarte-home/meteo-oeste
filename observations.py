@@ -149,7 +149,11 @@ def collect(get_json, now):
             samples.append((s, rows))
     if not out:
         raise ValueError("Estações próximas sem observações recentes")
-    report = {"stations": out, "verification": None}
+    report = {"stations": out, "verification": None, "history": None}
+    if samples:
+        station, rows = samples[0]
+        report["history"] = {"station": station["name"], "rows": [
+            {"t": r["t"].isoformat(), "wind": r["wind"], "rain": r["rain"]} for r in rows]}
     if samples:
         pairs = [(rows, model_series(get_json, station, now)) for station, rows in samples]
         scores = verify(pairs, now)

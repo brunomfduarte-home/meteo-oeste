@@ -1,6 +1,7 @@
 """Reanálise de Óbidos. Só recolhe, avalia e guarda dados; não envia mensagens."""
 import argparse
 import json
+import sys
 import math
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -10,7 +11,9 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+import meteogram
 import observations
+import risk
 import storm
 
 UTC = timezone.utc
@@ -27,6 +30,8 @@ ICONS = {"Amarelo": "🟡", "Laranja": "🟠", "Vermelho": "🔴"}
 SOURCES = {
     "GFS": ("forecast", "ncep_gfs_global", False),
     "ECMWF": ("forecast", "ecmwf_ifs025", False),
+    "ICON": ("forecast", "icon_seamless", False),
+    "AROME": ("forecast", "meteofrance_arome_france", False),  # alta resolução, até ~48 h
     "NOAA GEFS": ("ensemble", "ncep_gefs025", True),
     "ECMWF ENS": ("ensemble", "ecmwf_ifs025_ensemble", True),
 }
@@ -213,7 +218,7 @@ def run(previous, now=None, tracks=True, force_storm=False):
     if extended:
         windows.append(("+72 a +168 h", 72, 168))
     active = list(SOURCES)
-    issues, rows = {}, []
+    issues, rows, loaded = {}, [], {}
     with ThreadPoolExecutor(max_workers=5) as pool:
         ipma = pool.submit(warnings, now)
         pending = {name: pool.submit(load_model, name) for name in active}
@@ -225,6 +230,7 @@ def run(previous, now=None, tracks=True, force_storm=False):
         for name, future in pending.items():
             try:
                 data = future.result()
+                loaded[name] = data
                 groups = windows
                 result = [row for group, a, b in groups
                           for row in summarize(name, data, hour+a*H, hour+b*H, group)]
@@ -268,6 +274,13 @@ def run(previous, now=None, tracks=True, force_storm=False):
                               if extended else previous.get("extendedRows", []),
               "extendedIssues": issues if extended else previous.get("extendedIssues", {}),
               "storm": storm_report, "observed": observed}
+    try:
+        report["meteogram"] = meteogram.build(loaded, SOURCES, LIMITS, now, N_EXPECTED)
+    except Exception as error:
+        report["meteogram"] = None
+        issues["Meteogramas"] = str(error)
+    report["risk"] = risk.assess(sys.modules[__name__], loaded, now, official, observed)
+    report["alerts"] = risk.alerts(sys.modules[__name__], previous.get("risk"), report["risk"])
     prior_failures = previous.get("consecutive_failures", {})
     report["consecutive_failures"] = {name: (prior_failures.get(name, 0) + 1) if name in issues else 0
                                       for name in ["IPMA", "Observações IPMA", *active]}

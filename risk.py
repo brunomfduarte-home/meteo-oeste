@@ -6,8 +6,9 @@ Para cada parâmetro com critério IPMA (rajada, chuva em 6 h, chuva em 1 h):
 - probabilidade de atingir cada nível (média dos ensembles ECMWF ENS e NOAA GEFS);
 - concordância entre fontes: modelos determinísticos, ensembles, aviso IPMA e observações (nowcast).
 
-Só é notificado o risco GRAVOSO (nível Laranja ou superior) previsto nas próximas 72 h, com
-probabilidade e grau de concordância. Também se notifica quando esse risco deixa de se verificar.
+É notificado o risco Amarelo ou superior previsto nas próximas 72 h, com probabilidade e grau de
+concordância, uma vez por cada subida de nível. O fim do risco só é notificado quando desce de
+Laranja ou superior.
 """
 import math
 import statistics
@@ -15,7 +16,8 @@ from datetime import timedelta
 
 H = timedelta(hours=1)
 HORIZON = 72
-NOTIFY_LEVEL = 2  # Laranja
+NOTIFY_LEVEL = 1  # Amarelo ou superior (cada subida de nível é notificada uma vez)
+END_LEVEL = 2     # fim do risco só é notificado quando desce de Laranja ou superior
 PROB_MIN = {1: 0.5, 2: 0.3, 3: 0.2}  # probabilidade mínima nos ensembles para considerar o nível
 SEGMENTS = [("0–24 h", 0, 24), ("24–48 h", 24, 48), ("48–72 h", 48, 72)]
 PHENOMENON = {"Rajada": "vento", "Chuva 6h": "precipita", "Chuva 1h": "precipita"}
@@ -207,14 +209,72 @@ def describe(m, item):
 
 
 def alerts(m, previous_risk, risk):
-    """Notificações: risco gravoso novo ou agravado, e fim do risco gravoso."""
+    """Notificações: risco novo ou agravado (≥ Amarelo) e fim de risco Laranja ou superior."""
     old = {i["metric"]: i["level"] for i in (previous_risk or {}).get("items", [])}
     out = []
     for item in risk["items"]:
         before, now_level = old.get(item["metric"], 0), item["level"]
         if now_level >= NOTIFY_LEVEL and now_level > before:
             out.append(describe(m, item))
-        elif before >= NOTIFY_LEVEL and now_level < NOTIFY_LEVEL:
+        elif before >= END_LEVEL and now_level < END_LEVEL:
             out.append(f"✅ {item['metric']}: deixou de haver risco Laranja ou superior nas próximas 72 h "
                        f"(agora: {m.LEVELS[now_level]}).")
     return out
+
+
+# ---------------------------------------------------------------- vigilância reforçada
+WATCH_FRACTION = 0.7   # cenário mais gravoso a ≥ 70 % do limiar Amarelo
+EARLY_ORANGE_PROB = 0.1  # pré-aviso aos técnicos: ≥ 10 % de probabilidade de Laranja
+CALM_INTERVAL, WATCH_INTERVAL = 60, 15  # minutos entre análises
+
+
+def watch(m, risk_report, official, observed, storm_report, now):
+    """Antecipação: verifica com mais frequência quando um aviso se pode aproximar."""
+    reasons, possible = [], {}
+    for item in (risk_report or {}).get("items", []):
+        if "error" in item:
+            continue
+        metric, unit = item["metric"], item["unit"]
+        _, yellow, _, _ = m.LIMITS[metric]
+        worst = item.get("worst") or {}
+        wv, wl = worst.get("value") or 0, worst.get("level") or 0
+        prob = item.get("probability") or {}
+        pk = lambda k: prob.get(k, prob.get(str(k), 0)) or 0
+        if item["level"] >= 1:
+            reasons.append(f"{metric}: risco {m.LEVELS[item['level']]} previsto")
+        elif wv >= WATCH_FRACTION * yellow or pk(1) >= 0.1:
+            reasons.append(f"{metric}: cenário mais gravoso {wv:g} {unit}, a aproximar-se do Amarelo ({yellow} {unit})")
+        # pré-aviso do nível seguinte (Laranja ou Vermelho) quando já é plausível
+        for target in (3, 2):
+            if item["level"] < target and target >= 2 and (pk(target) >= EARLY_ORANGE_PROB or wl >= target):
+                possible[metric] = {"level": target, "text": (
+                    f"{metric}: {m.LEVELS[target]} possível · mais gravoso {wv:g} {unit} · "
+                    f"probabilidade ≥ {m.LEVELS[target]} {pk(target):.0%}"
+                    + (f" · pico ~{m.local(item['likely']['t'])}" if item.get("likely") else ""))}
+                break
+    for w in official or []:
+        if m.dt(w["end"]) > now and m.dt(w["start"]) < now + HORIZON * H:
+            reasons.append(f"Aviso IPMA {w['level']} de {w['phenomenon']} até 72 h")
+    for s in (observed or {}).get("stations", []):
+        if (s.get("rain_1h") or 0) >= 5:
+            reasons.append(f"Chuva observada {s['rain_1h']:g} mm/1h em {s['name']}")
+    if storm_report:
+        reasons.append("Depressão em seguimento (trajetórias)")
+    reasons = sorted(set(reasons))
+    return {"active": bool(reasons), "reasons": reasons, "possible": possible,
+            "orange_possible": {k: v["text"] for k, v in possible.items()},
+            "interval_min": WATCH_INTERVAL if reasons else CALM_INTERVAL, "since": now.isoformat()}
+
+
+def early_alerts(previous_watch, current):
+    """Pré-aviso aos técnicos quando passa a ser possível o nível seguinte (Laranja ou Vermelho)."""
+    before = (previous_watch or {}).get("possible") or {
+        k: {"level": 2} for k in ((previous_watch or {}).get("orange_possible") or {})}
+    new = [(v["level"], v["text"]) for k, v in sorted(current["possible"].items())
+           if v["level"] > (before.get(k) or {}).get("level", 0)]
+    if not new:
+        return []
+    top = max(lv for lv, _ in new)
+    name = "Vermelho" if top == 3 else "Laranja"
+    return [f"👀 Vigilância reforçada · possível risco {name} nas próximas 72 h\n" + "\n".join(t for _, t in new) +
+            f"\nAinda abaixo do critério de confirmação. Análise passa a cada {current['interval_min']} min."]

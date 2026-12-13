@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-13T22:45:33.768799+00:00",
-  "records": 29,
+  "end": "2026-12-13T23:01:05.223363+00:00",
+  "records": 30,
   "max_level": "Sem sinal",
   "title": "Vigilância · máximo Sem sinal",
   "metrics": {
@@ -24,9 +24,9 @@
   "official": [],
   "observed_peaks": {
     "wind": {
-      "value": 13.0,
+      "value": 13.7,
       "station": "Cabo Carvoeiro",
-      "t": "2026-12-13T21:00:00+00:00"
+      "t": "2026-12-13T22:00:00+00:00"
     },
     "rain_1h": {
       "value": 0.0,
@@ -83,18 +83,18 @@
     {
       "metric": "Rajada",
       "observed": {
-        "value": 13.0,
+        "value": 13.7,
         "station": "Cabo Carvoeiro",
-        "t": "2026-12-13T21:00:00+00:00"
+        "t": "2026-12-13T22:00:00+00:00"
       },
-      "forecast_at": "2026-12-13T22:45:33.768799+00:00",
-      "likely": 40.7,
-      "worst": 51.1,
+      "forecast_at": "2026-12-13T23:01:05.223363+00:00",
+      "likely": 38.5,
+      "worst": 50.8,
       "deterministic": {
         "GFS": 33.1,
-        "ECMWF": 30.2,
+        "ECMWF": 37.4,
         "ICON": 43.2,
-        "Météo-France": 39.6
+        "Météo-France": 42.5
       },
       "note": "Observado é vento médio (o IPMA não publica rajadas)"
     }

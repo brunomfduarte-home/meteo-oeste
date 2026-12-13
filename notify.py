@@ -11,6 +11,7 @@ import sys
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+import events
 from smpc_meteo import local
 
 FAILURE_ALERT_AT = 3
@@ -18,21 +19,32 @@ WARN_URL = "https://www.ipma.pt/pt/otempo/prev-sam/"
 
 
 def build(report):
-    lines = list(report.get("changes", []))
+    alerts = list(report.get("alerts", []))  # só risco gravoso (≥ Laranja até 72 h) e o seu fim
+    lines = list(alerts)
     for source, count in sorted(report.get("consecutive_failures", {}).items()):
         if count == FAILURE_ALERT_AT:
             lines.append(f"Monitor: {source} sem dados há {count} execuções seguidas.")
     if not lines:
         return None
-    text = " ".join(lines)
-    priority = 5 if "Vermelho" in text else 4 if "Laranja" in text or "Depressão" in text else 3
+    severe = [i for i in (report.get("risk") or {}).get("items", []) if i.get("level", 0) >= 2]
+    top_level = max((i["level"] for i in severe), default=0) if alerts else 0
+    priority = 5 if top_level >= 3 else 4 if top_level == 2 else 3
     body = [f"Reanálise: {local(report['generatedAt'])}", *lines]
-    top = (report.get("storm") or {}).get("scenarios") or []
-    if top and any(line.startswith("Depressão") for line in lines):
-        alt = [f"{s['scenario']} ({s['share']:.0%})" for s in top[1:3]]
-        if alt:
-            body.append("Alternativas: " + "; ".join(alt))
-        body.append(report["storm"].get("agreement", ""))
+    if alerts and severe:
+        comps = events.compare(report["risk"])
+        for item in severe:
+            best = (comps.get(item["metric"]) or [None])[0]
+            if best:
+                body.append(f"Referência histórica ({item['metric']}): {events.phrase(best)}")
+        storm = report.get("storm") or {}
+        sc = storm.get("scenarios") or []
+        if sc and sc[0]["scenario"] != "Sem depressão relevante":
+            top = sc[0]
+            body.append(f"Trajetória mais provável: {top['scenario'].lower()} ({top['share']:.0%} dos membros), "
+                        f"máxima aproximação ~{local(top['t_median'])}, ~{top['p_median']:g} hPa")
+            alt = [f"{s['scenario'].lower()} ({s['share']:.0%})" for s in sc[1:3]]
+            if alt:
+                body.append("Alternativas: " + "; ".join(alt))
     body.append("Validar antes de difundir. Avisos oficiais: " + WARN_URL)
     if os.getenv("SMPC_APP_URL"):
         body.append("Painel: " + os.environ["SMPC_APP_URL"])

@@ -12,6 +12,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 import events
+import official
 from smpc_meteo import local
 
 FAILURE_ALERT_AT = 3
@@ -57,16 +58,50 @@ def post(url, data, headers):
             raise OSError(f"HTTP {r.status}")
 
 
+def public(report):
+    """Canal público (Telegram e/ou tópico ntfy público): avisos IPMA bilingues, sem repetição."""
+    items = report.get("public_items") or []
+    if not items:
+        return [], []
+    title, body, priority = official.message(items)
+    sent, failed = [], []
+    token, chat = os.getenv("SMPC_PUBLIC_TELEGRAM_TOKEN", ""), os.getenv("SMPC_PUBLIC_TELEGRAM_CHAT", "")
+    if token and chat:
+        try:
+            post(f"https://api.telegram.org/bot{token}/sendMessage",
+                 json.dumps({"chat_id": chat, "text": body, "disable_web_page_preview": False}).encode("utf-8"),
+                 {"Content-Type": "application/json"})
+            sent.append("Telegram público")
+        except Exception as error:
+            failed.append(f"Telegram público: {type(error).__name__}")
+    topic = os.getenv("SMPC_NTFY_PUBLIC_TOPIC", "").strip()
+    if topic:
+        server = (os.getenv("SMPC_NTFY_SERVER") or "https://ntfy.sh").rstrip("/")
+        try:
+            post(f"{server}/{quote(topic)}", body.encode("utf-8"),
+                 {"Title": "Avisos meteorológicos · Óbidos",  # cabeçalho só aceita latin-1 (sem emojis)
+                  "Priority": str(priority), "Click": official.TIMELINE})
+            sent.append("ntfy público")
+        except Exception as error:
+            failed.append(f"ntfy público: {error}")
+    return sent, failed
+
+
 def main(path):
     report = json.load(open(path, encoding="utf-8"))
+    psent, pfailed = public(report)
+    if psent or pfailed:
+        print(f"Público: {', '.join(psent) or 'nenhum'}")
+        if pfailed:
+            print("Falhas no público: " + "; ".join(pfailed), file=sys.stderr)
     message = build(report)
     if os.getenv("SMPC_TEST_ALERT") == "true":
         message = ("SMPC Óbidos · Teste de alertas",
                    f"Alerta de teste. A ligação GitHub → telemóvel está a funcionar.\n"
                    f"Reanálise: {local(report['generatedAt'])}", 3)
     if not message:
-        print("Sem alterações para notificar.")
-        return 0
+        print("Sem alterações para notificar (técnicos).")
+        return 1 if pfailed else 0
     title, body, priority = message
     sent, failed = [], []
     topic = os.getenv("SMPC_NTFY_TOPIC", "").strip()
@@ -94,8 +129,8 @@ def main(path):
     if not sent and not failed and os.getenv("SMPC_TEST_ALERT") == "true":
         print("Teste pedido mas nenhum canal está configurado (falta o segredo SMPC_NTFY_TOPIC).", file=sys.stderr)
         return 1
-    if failed:
-        print("Falhas: " + "; ".join(failed), file=sys.stderr)
+    if failed or pfailed:
+        print("Falhas: " + "; ".join(failed + pfailed), file=sys.stderr)
         return 1
     return 0
 

@@ -63,6 +63,9 @@ jobs:
           SMPC_NTFY_TOKEN: ${{ secrets.SMPC_NTFY_TOKEN }}
           SMPC_TELEGRAM_TOKEN: ${{ secrets.SMPC_TELEGRAM_TOKEN }}
           SMPC_TELEGRAM_CHAT: ${{ secrets.SMPC_TELEGRAM_CHAT }}
+          SMPC_PUBLIC_TELEGRAM_TOKEN: ${{ secrets.SMPC_PUBLIC_TELEGRAM_TOKEN }}
+          SMPC_PUBLIC_TELEGRAM_CHAT: ${{ secrets.SMPC_PUBLIC_TELEGRAM_CHAT }}
+          SMPC_NTFY_PUBLIC_TOPIC: ${{ secrets.SMPC_NTFY_PUBLIC_TOPIC }}
           SMPC_APP_URL: https://meteo-oeste-smpc-obidos.streamlit.app/
           SMPC_TEST_ALERT: ${{ inputs.testar_alerta }}
         run: python notify.py "$RUNNER_TEMP/meteo-snapshot.json"

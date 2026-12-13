@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-13T21:45:41.352343+00:00",
-  "records": 25,
+  "end": "2026-12-13T22:00:52.547933+00:00",
+  "records": 26,
   "max_level": "Sem sinal",
   "title": "Vigilância · máximo Sem sinal",
   "metrics": {
@@ -87,12 +87,12 @@
         "station": "Cabo Carvoeiro",
         "t": "2026-12-13T21:00:00+00:00"
       },
-      "forecast_at": "2026-12-13T21:45:41.352343+00:00",
-      "likely": 40.5,
+      "forecast_at": "2026-12-13T22:00:52.547933+00:00",
+      "likely": 40.7,
       "worst": 51.1,
       "deterministic": {
         "GFS": 33.1,
-        "ECMWF": 28.1,
+        "ECMWF": 30.2,
         "ICON": 43.2,
         "Météo-France": 47.5
       },

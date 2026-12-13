@@ -33,6 +33,19 @@ Sem estes segredos não é publicado nada no canal público. Antes de os configu
 
 Sem secrets configurados, a reanálise corre na mesma, mas não envia alertas.
 
+## Vigilância reforçada (antecipação)
+
+Cada análise decide se há motivo para vigiar mais de perto. Os motivos são:
+
+- risco previsto em qualquer parâmetro;
+- cenário mais gravoso a 70 % ou mais do limiar Amarelo;
+- 10 % ou mais de probabilidade de Amarelo;
+- aviso IPMA nas próximas 72 h;
+- chuva observada de 5 mm/h ou mais;
+- depressão em seguimento.
+
+Em vigilância reforçada, a análise corre a cada **15 minutos**. Em tempo calmo, corre de hora a hora: o agendador dispara de 15 em 15 min e as execuções intermédias terminam logo. Quando passa a ser possível um Laranja (10 % ou mais, ou cenário mais gravoso ≥ Laranja), os técnicos recebem um **pré-aviso** antes de o risco ser confirmado (30 %).
+
 ## Cadência fiável
 
 O GitHub não garante as execuções agendadas: neste repositório têm corrido 1 a 3 vezes por dia, em vez de todas as horas. Para ter uma cadência horária, dispare o workflow a partir de um agendador externo (por exemplo, cron-job.org ou uma automação do Home Assistant) com um token *fine-grained* que tenha só a permissão **Actions: read and write** neste repositório:
@@ -44,5 +57,7 @@ Accept: application/vnd.github+json
 
 {"ref": "main"}
 ```
+
+Agende o disparo **de 15 em 15 minutos**: a vigilância reforçada depende disso.
 
 Para testar as trajetórias sem tempestade em curso: Actions → *Meteorologia SMPC Óbidos* → *Run workflow* → assinalar «Calcular trajetórias».

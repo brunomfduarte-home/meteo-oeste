@@ -30,9 +30,11 @@ jobs:
         with:
           python-version: '3.12'
       - name: Reanalisar e guardar na branch meteo-data
+        id: reanalise
         shell: bash
         env:
           FORCAR_TRAJETORIAS: ${{ inputs.forcar_trajetorias }}
+          TESTAR_ALERTA: ${{ inputs.testar_alerta }}
         run: |
           set -euo pipefail
           branch=refs/heads/meteo-data
@@ -46,17 +48,26 @@ jobs:
           elif [ "$status" -ne 2 ]; then
             exit "$status"
           fi
-          extra=()
+          # Disparado de 15 em 15 min: em tempo calmo só reanalisa de hora a hora;
+          # em vigilância reforçada (aviso possível nas próximas 72 h) reanalisa sempre.
+          extra=(--skip-if-calm)
           if [ "${FORCAR_TRAJETORIAS:-false}" = "true" ]; then
             extra=(--force-storm)
+          elif [ "${TESTAR_ALERTA:-false}" = "true" ]; then
+            extra=()
           fi
           python smpc_meteo.py --previous "$RUNNER_TEMP/meteo-previous.json" --output "$RUNNER_TEMP/meteo-snapshot.json" "${extra[@]}"
+          if [ ! -f "$RUNNER_TEMP/meteo-snapshot.json" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           blob=$(git hash-object -w "$RUNNER_TEMP/meteo-snapshot.json")
           tree=$(printf '100644 blob %s\tsnapshot.json\n' "$blob" | git mktree)
           # Um único commit sem histórico: evita acumular um commit por hora no repositório.
           commit=$(git commit-tree "$tree" -m "Reanálise meteorológica de Óbidos")
           git push --force origin "$commit:$branch"
       - name: Enviar alertas (ntfy / Telegram)
+        if: steps.reanalise.outputs.skip != 'true'
         env:
           SMPC_NTFY_TOPIC: ${{ secrets.SMPC_NTFY_TOPIC }}
           SMPC_NTFY_SERVER: ${{ secrets.SMPC_NTFY_SERVER }}

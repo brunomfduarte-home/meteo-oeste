@@ -204,6 +204,7 @@ def panel():
     warnings = report["warnings"]
     ui.hero(report)
     active = ui.official(report)
+    ui.watch_banner(report)
     ui.cards(report)
 
     ADVICE = {

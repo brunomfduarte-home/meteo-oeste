@@ -302,3 +302,13 @@ def past_events(report):
                     st.markdown(f"- {c}")
             st.markdown("**Fontes:** " + " · ".join(f"[{f['titulo']}]({f['url']})" for f in e["fontes"]))
     st.caption("Para acrescentar ocorrências registadas pelo SMPC, edite events.json no repositório.")
+
+
+def watch_banner(report):
+    w = report.get("watch") or {}
+    if not w.get("active"):
+        html("<span class='chip'>🟢 Vigilância normal · análise de hora a hora</span>")
+        return
+    html(f"<span class='chip' style='border-color:#f2c200'>👀 Vigilância reforçada desde {local(w['since'])} · "
+         f"análise a cada {w['interval_min']} min</span>")
+    st.caption("Motivos: " + " · ".join(w["reasons"]))

@@ -283,6 +283,10 @@ def run(previous, now=None, tracks=True, force_storm=False):
         issues["Meteogramas"] = str(error)
     report["risk"] = risk.assess(sys.modules[__name__], loaded, now, official, observed)
     report["alerts"] = risk.alerts(sys.modules[__name__], previous.get("risk"), report["risk"])
+    report["watch"] = risk.watch(sys.modules[__name__], report["risk"], official, observed, storm_report, now)
+    if previous.get("watch", {}).get("active") and report["watch"]["active"]:
+        report["watch"]["since"] = previous["watch"].get("since", report["watch"]["since"])
+    report["alerts"] += risk.early_alerts(previous.get("watch"), report["watch"])
     if report["warnings"] is not None:
         # Técnicos: avisos IPMA ≥ Laranja de fenómenos que a análise dos modelos não cobre
         tech, report["official_notified"] = official_mod.diff(
@@ -314,8 +318,16 @@ def main():
     parser.add_argument("--output", default="snapshot.json")
     parser.add_argument("--force-storm", action="store_true",
                         help="calcular trajetórias mesmo sem sinal de tempestade")
+    parser.add_argument("--skip-if-calm", action="store_true",
+                        help="não reanalisar se não houver vigilância reforçada e a última análise tiver < 50 min")
     args = parser.parse_args()
     previous = Path(args.previous)
+    if args.skip_if_calm and previous.exists():
+        prior = json.loads(previous.read_text())
+        age = datetime.now(timezone.utc) - dt(prior["generatedAt"])
+        if not prior.get("watch", {}).get("active") and age < timedelta(minutes=50):
+            print(f"Sem vigilância reforçada e última análise há {age.seconds // 60} min: nada a fazer.")
+            return
     result = run(json.loads(previous.read_text()) if previous.exists() else {},
                  force_storm=args.force_storm)
     output = Path(args.output)

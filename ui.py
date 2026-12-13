@@ -11,7 +11,7 @@ from smpc_meteo import ICONS, LEVELS, LIMITS, LISBON, dt, local
 COLORS = {0: "#2e9d5b", 1: "#f2c200", 2: "#f07f13", 3: "#d7263d"}
 SOFT = {0: "rgba(46,157,91,.12)", 1: "rgba(242,194,0,.16)", 2: "rgba(240,127,19,.18)", 3: "rgba(215,38,61,.18)"}
 NAMES = {0: "Sem risco relevante", 1: "Amarelo", 2: "Laranja", 3: "Vermelho"}
-MODEL_COLORS = {"ECMWF": "#1f6fd1", "GFS": "#c0392b", "ICON": "#16a085", "AROME": "#8e44ad"}
+MODEL_COLORS = {"ECMWF": "#1f6fd1", "GFS": "#c0392b", "ICON": "#16a085", "Météo-France": "#8e44ad"}
 WARN_URL = "https://www.ipma.pt/pt/otempo/prev-sam/"
 
 CSS = """

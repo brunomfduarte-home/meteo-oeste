@@ -31,11 +31,12 @@ SOURCES = {
     "GFS": ("forecast", "ncep_gfs_global", False),
     "ECMWF": ("forecast", "ecmwf_ifs025", False),
     "ICON": ("forecast", "icon_seamless", False),
-    "AROME": ("forecast", "meteofrance_arome_france", False),  # alta resolução, até ~48 h
+    "Météo-France": ("forecast", "meteofrance_seamless", False),  # AROME (alta resolução) + ARPEGE
     "NOAA GEFS": ("ensemble", "ncep_gefs025", True),
     "ECMWF ENS": ("ensemble", "ecmwf_ifs025_ensemble", True),
 }
 N_EXPECTED = {"NOAA GEFS": 31, "ECMWF ENS": 51}
+FORECAST_DAYS = {"Météo-France": 4}  # horizonte disponível no modelo
 
 
 def dt(x):
@@ -97,7 +98,7 @@ def load_model(name):
     host = "api" if service == "forecast" else "ensemble-api"
     url = f"https://{host}.open-meteo.com/v1/{service}?" + urlencode({
         "latitude": LAT, "longitude": LON, "models": model, "timezone": "GMT",
-        "past_days": 1, "forecast_days": 9, "hourly": "precipitation,wind_gusts_10m",
+        "past_days": 1, "forecast_days": FORECAST_DAYS.get(name, 9), "hourly": "precipitation,wind_gusts_10m",
         "wind_speed_unit": "kmh", "precipitation_unit": "mm",
     })
     data = get_json(url)

@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 import meteogram
 import observations
+import official as official_mod
 import risk
 import storm
 
@@ -282,6 +283,20 @@ def run(previous, now=None, tracks=True, force_storm=False):
         issues["Meteogramas"] = str(error)
     report["risk"] = risk.assess(sys.modules[__name__], loaded, now, official, observed)
     report["alerts"] = risk.alerts(sys.modules[__name__], previous.get("risk"), report["risk"])
+    if report["warnings"] is not None:
+        # Técnicos: avisos IPMA ≥ Laranja de fenómenos que a análise dos modelos não cobre
+        tech, report["official_notified"] = official_mod.diff(
+            previous.get("official_notified"), report["warnings"], now, min_level=2,
+            phenomena=set(official_mod.PHEN) - {"Vento", "Precipitação"})
+        report["alerts"] += [f"{official_mod.DOT[e['level']]} IPMA · {e['phenomenon']} {e['level']}"
+                             f"{' (agravamento)' if e['change'] == 'agravamento' else ''} · "
+                             f"{local(e['start'])} – {local(e['end'])}" for e in tech]
+        # Público: todos os avisos IPMA, sem repetir o mesmo nível no mesmo período ou dia
+        report["public_items"], report["public_notified"] = official_mod.diff(
+            previous.get("public_notified"), report["warnings"], now, min_level=1)
+    else:
+        report["official_notified"] = previous.get("official_notified")
+        report["public_items"], report["public_notified"] = [], previous.get("public_notified")
     prior_failures = previous.get("consecutive_failures", {})
     report["consecutive_failures"] = {name: (prior_failures.get(name, 0) + 1) if name in issues else 0
                                       for name in ["IPMA", "Observações IPMA", *active]}

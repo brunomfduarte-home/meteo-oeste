@@ -11,6 +11,18 @@ Painel de apoio à decisão (Streamlit) e reanálise agendada (GitHub Actions).
 - `notify.py`: envia por ntfy e/ou Telegram **só risco gravoso**: nível Laranja ou superior previsto nas próximas 72 h, quando surge ou se agrava, e quando deixa de se verificar. A mensagem inclui a probabilidade, a concordância entre os modelos, o aviso IPMA, o observado, a referência histórica e a trajetória da depressão. Também avisa quando uma fonte falha 3 vezes seguidas.
 - `app.py`: lê o snapshot. Se a tarefa agendada estiver atrasada mais de 95 min, recalcula no painel (sem trajetórias). Sem análise válida até 6 h, mostra **SEM DADOS** com ligação ao IPMA.
 
+## Canal público (Telegram e/ou ntfy)
+
+`official.py` reúne os avisos do IPMA para Leiria (todos os fenómenos) e envia-os numa mensagem em português e inglês, com uma medida de autoproteção por fenómeno e a ligação «Acompanhe os avisos meteorológicos». Regra contra repetição: os avisos do mesmo fenómeno e nível que se sobrepõem são agrupados, e ajustes de horas, prolongamentos e reemissões no mesmo período ou dia não voltam a ser notificados. Um agravamento é sempre notificado. Os técnicos recebem também, no ntfy interno, os avisos IPMA Laranja ou Vermelho de agitação, calor, frio, trovoada, nevoeiro e neve.
+
+| Secret | Uso |
+|---|---|
+| `SMPC_PUBLIC_TELEGRAM_TOKEN` | Token do bot do Telegram, que tem de ser administrador do canal |
+| `SMPC_PUBLIC_TELEGRAM_CHAT` | ID do canal (`-100…`), visível no endereço do canal no Telegram Web |
+| `SMPC_NTFY_PUBLIC_TOPIC` | Opcional: tópico ntfy público |
+
+Sem estes segredos não é publicado nada no canal público. Antes de os configurar, desligue o bot antigo para evitar mensagens duplicadas.
+
 ## Secrets (Settings → Secrets and variables → Actions)
 
 | Secret | Uso |

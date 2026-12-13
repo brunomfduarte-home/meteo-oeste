@@ -44,7 +44,7 @@ Cada análise decide se há motivo para vigiar mais de perto. Os motivos são:
 - chuva observada de 5 mm/h ou mais;
 - depressão em seguimento.
 
-Em vigilância reforçada, a análise corre a cada **15 minutos**. Em tempo calmo, corre de hora a hora: o agendador dispara de 15 em 15 min e as execuções intermédias terminam logo. Quando passa a ser possível um Laranja (10 % ou mais, ou cenário mais gravoso ≥ Laranja), os técnicos recebem um **pré-aviso** antes de o risco ser confirmado (30 %).
+Em vigilância reforçada, a análise corre a cada **15 minutos**. Em tempo calmo, corre de hora a hora: o agendador dispara de 15 em 15 min e as execuções intermédias terminam logo. Quando passa a ser possível o nível seguinte, Laranja ou Vermelho (10 % ou mais de probabilidade, ou cenário mais gravoso nesse nível), os técnicos recebem um **pré-aviso** antes da confirmação.
 
 ## Cadência fiável
 

@@ -230,23 +230,28 @@ CALM_INTERVAL, WATCH_INTERVAL = 60, 15  # minutos entre análises
 
 def watch(m, risk_report, official, observed, storm_report, now):
     """Antecipação: verifica com mais frequência quando um aviso se pode aproximar."""
-    reasons, orange = [], {}
+    reasons, possible = [], {}
     for item in (risk_report or {}).get("items", []):
         if "error" in item:
             continue
         metric, unit = item["metric"], item["unit"]
-        _, yellow, orange_lim, _ = m.LIMITS[metric]
-        worst = (item.get("worst") or {}).get("value") or 0
+        _, yellow, _, _ = m.LIMITS[metric]
+        worst = item.get("worst") or {}
+        wv, wl = worst.get("value") or 0, worst.get("level") or 0
         prob = item.get("probability") or {}
-        p1, p2 = prob.get(1, prob.get("1", 0)), prob.get(2, prob.get("2", 0))
+        pk = lambda k: prob.get(k, prob.get(str(k), 0)) or 0
         if item["level"] >= 1:
             reasons.append(f"{metric}: risco {m.LEVELS[item['level']]} previsto")
-        elif worst >= WATCH_FRACTION * yellow or p1 >= 0.1:
-            reasons.append(f"{metric}: cenário mais gravoso {worst:g} {unit}, a aproximar-se do Amarelo ({yellow} {unit})")
-        if item["level"] < 2 and (p2 >= EARLY_ORANGE_PROB or worst >= orange_lim):
-            orange[metric] = (f"{metric}: Laranja possível · mais gravoso {worst:g} {unit} · "
-                              f"probabilidade ≥ Laranja {p2:.0%}"
-                              + (f" · pico ~{m.local(item['likely']['t'])}" if item.get("likely") else ""))
+        elif wv >= WATCH_FRACTION * yellow or pk(1) >= 0.1:
+            reasons.append(f"{metric}: cenário mais gravoso {wv:g} {unit}, a aproximar-se do Amarelo ({yellow} {unit})")
+        # pré-aviso do nível seguinte (Laranja ou Vermelho) quando já é plausível
+        for target in (3, 2):
+            if item["level"] < target and target >= 2 and (pk(target) >= EARLY_ORANGE_PROB or wl >= target):
+                possible[metric] = {"level": target, "text": (
+                    f"{metric}: {m.LEVELS[target]} possível · mais gravoso {wv:g} {unit} · "
+                    f"probabilidade ≥ {m.LEVELS[target]} {pk(target):.0%}"
+                    + (f" · pico ~{m.local(item['likely']['t'])}" if item.get("likely") else ""))}
+                break
     for w in official or []:
         if m.dt(w["end"]) > now and m.dt(w["start"]) < now + HORIZON * H:
             reasons.append(f"Aviso IPMA {w['level']} de {w['phenomenon']} até 72 h")
@@ -256,15 +261,20 @@ def watch(m, risk_report, official, observed, storm_report, now):
     if storm_report:
         reasons.append("Depressão em seguimento (trajetórias)")
     reasons = sorted(set(reasons))
-    return {"active": bool(reasons), "reasons": reasons, "orange_possible": orange,
+    return {"active": bool(reasons), "reasons": reasons, "possible": possible,
+            "orange_possible": {k: v["text"] for k, v in possible.items()},
             "interval_min": WATCH_INTERVAL if reasons else CALM_INTERVAL, "since": now.isoformat()}
 
 
 def early_alerts(previous_watch, current):
-    """Pré-aviso aos técnicos quando passa a ser possível um Laranja (antes de atingir 30 %)."""
-    before = set(((previous_watch or {}).get("orange_possible") or {}).keys())
-    new = [text for metric, text in sorted(current["orange_possible"].items()) if metric not in before]
+    """Pré-aviso aos técnicos quando passa a ser possível o nível seguinte (Laranja ou Vermelho)."""
+    before = (previous_watch or {}).get("possible") or {
+        k: {"level": 2} for k in ((previous_watch or {}).get("orange_possible") or {})}
+    new = [(v["level"], v["text"]) for k, v in sorted(current["possible"].items())
+           if v["level"] > (before.get(k) or {}).get("level", 0)]
     if not new:
         return []
-    return ["👀 Vigilância reforçada · possível risco Laranja nas próximas 72 h\n" + "\n".join(new) +
-            f"\nAinda abaixo do critério de notificação (30 %). Análise passa a cada {current['interval_min']} min."]
+    top = max(lv for lv, _ in new)
+    name = "Vermelho" if top == 3 else "Laranja"
+    return [f"👀 Vigilância reforçada · possível risco {name} nas próximas 72 h\n" + "\n".join(t for _, t in new) +
+            f"\nAinda abaixo do critério de confirmação. Análise passa a cada {current['interval_min']} min."]

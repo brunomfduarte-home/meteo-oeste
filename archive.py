@@ -51,7 +51,9 @@ def update(previous_episode, report, now):
         return None, None
     if ep is None:
         ep = {"id": now.astimezone(timezone.utc).strftime("%Y-%m-%d_%H%M"), "start": now.isoformat(),
-              "last_active": now.isoformat(), "last_meteogram": None}
+              "last_active": now.isoformat(), "last_meteogram": None, "real": True}
+    if not ep.get("real"):
+        return None, None  # episódio aberto por engano (sem marcação de episódio real): descartado
     if active:
         ep["last_active"] = now.isoformat()
     close = not active and now - dt(ep["last_active"]) >= CLOSE_AFTER

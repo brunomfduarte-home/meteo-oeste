@@ -258,8 +258,8 @@ def watch(m, risk_report, official, observed, storm_report, now):
     for s in (observed or {}).get("stations", []):
         if (s.get("rain_1h") or 0) >= 5:
             reasons.append(f"Chuva observada {s['rain_1h']:g} mm/1h em {s['name']}")
-    if storm_report:
-        reasons.append("Depressão em seguimento (trajetórias)")
+    if storm_report and storm_report.get("reasons") != ["Cálculo forçado manualmente"]:
+        reasons.append("Depressão em seguimento (trajetórias)")  # um teste forçado não conta
     reasons = sorted(set(reasons))
     return {"active": bool(reasons), "reasons": reasons, "possible": possible,
             "orange_possible": {k: v["text"] for k, v in possible.items()},

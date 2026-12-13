@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+import archive
 import meteogram
 import observations
 import official as official_mod
@@ -287,6 +288,7 @@ def run(previous, now=None, tracks=True, force_storm=False):
     if previous.get("watch", {}).get("active") and report["watch"]["active"]:
         report["watch"]["since"] = previous["watch"].get("since", report["watch"]["since"])
     report["alerts"] += risk.early_alerts(previous.get("watch"), report["watch"])
+    report["episode"], report["archive"] = archive.update(previous.get("episode"), report, now)
     if report["warnings"] is not None:
         # Técnicos: avisos IPMA ≥ Amarelo de fenómenos que a análise dos modelos não cobre
         tech, report["official_notified"] = official_mod.diff(

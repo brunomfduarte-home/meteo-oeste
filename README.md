@@ -46,6 +46,10 @@ Cada análise decide se há motivo para vigiar mais de perto. Os motivos são:
 
 Em vigilância reforçada, a análise corre a cada **15 minutos**. Em tempo calmo, corre de hora a hora: o agendador dispara de 15 em 15 min e as execuções intermédias terminam logo. Quando passa a ser possível o nível seguinte, Laranja ou Vermelho (10 % ou mais de probabilidade, ou cenário mais gravoso nesse nível), os técnicos recebem um **pré-aviso** antes da confirmação.
 
+## Arquivo de episódios
+
+Durante a vigilância reforçada, e até 12 h depois de ela terminar, cada análise é guardada no ramo `meteo-arquivo` (`episodios/<id>/`). Cada registo inclui a previsão por parâmetro, os avisos IPMA, o observado nas estações e as notificações enviadas. Os meteogramas completos são guardados a cada 3 h. O resumo (`resumo.json`) indica a antecedência dos alertas, os pré-avisos, os picos observados e o previsto vs. observado. No campo `consequencias` o SMPC pode registar as ocorrências, e o arquivo mantém o que lá estiver. O painel mostra tudo no separador «Histórico de episódios».
+
 ## Cadência fiável
 
 O GitHub não garante as execuções agendadas: neste repositório têm corrido 1 a 3 vezes por dia, em vez de todas as horas. Para ter uma cadência horária, dispare o workflow a partir de um agendador externo (por exemplo, cron-job.org ou uma automação do Home Assistant) com um token *fine-grained* que tenha só a permissão **Actions: read and write** neste repositório:

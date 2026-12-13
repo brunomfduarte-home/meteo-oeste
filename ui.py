@@ -312,3 +312,84 @@ def watch_banner(report):
     html(f"<span class='chip' style='border-color:#f2c200'>👀 Vigilância reforçada desde {local(w['since'])} · "
          f"análise a cada {w['interval_min']} min</span>")
     st.caption("Motivos: " + " · ".join(w["reasons"]))
+
+
+# ---------------------------------------------------------------- histórico de episódios
+
+def episodes(read):
+    try:
+        index = read("episodios/index.json")
+    except Exception:
+        st.info("Ainda não há episódios arquivados. O arquivo começa automaticamente na próxima vigilância reforçada.")
+        return
+    if not index:
+        st.info("Ainda não há episódios arquivados.")
+        return
+    labels = {f"{'🔴 ' if e['open'] else ''}{local(e['start'])} · {e['title']}": e["id"] for e in index}
+    pick = st.selectbox("Episódio", list(labels), help="🔴 = episódio em curso")
+    ep_id = labels[pick]
+    try:
+        summary = read(f"episodios/{ep_id}/resumo.json")
+        records = read(f"episodios/{ep_id}/registos.json")
+    except Exception:
+        st.warning("Não foi possível ler este episódio.")
+        return
+    lv = LEVELS.index(summary["max_level"])
+    html(f"<div class='hero' style='--c:{COLORS[lv]};--bg:{SOFT[lv]}'><h2>{summary['title']}</h2>"
+         f"<p>{local(summary['start'])} → {local(summary['end'])} · {summary['records']} análises"
+         f"{' · em curso' if summary.get('open') else ''}</p></div>")
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown("**Antecedência dos alertas**")
+        rows = [{"Parâmetro": f["metric"], "Nível": f["level"], "Primeira previsão": local(f["at"]),
+                 "Pico previsto": local(f["peak_forecast"]) if f.get("peak_forecast") else "—",
+                 "Antecedência": f"{f['lead_hours']} h" if f.get("lead_hours") is not None else "—"}
+                for f in summary["first_alerts"]]
+        rows += [{"Parâmetro": f"{e.get('metric', '')} (pré-aviso)", "Nível": f"possível {e.get('level', '')}",
+                  "Primeira previsão": local(e["at"]), "Pico previsto": "—", "Antecedência": "—"}
+                 for e in summary["early_warnings"]]
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch") if rows else st.caption("Sem alertas.")
+        if summary["official"]:
+            st.markdown("**Avisos IPMA**")
+            for w in summary["official"]:
+                st.markdown(f"- {ICONS.get(w['level'], '')} {w['level']} · {w['phenomenon']} · "
+                            f"{local(w['start'])} → {local(w['end'])}")
+    with c2:
+        st.markdown("**Previsto vs. observado**")
+        rows = []
+        for v in summary["verification"]:
+            o = v["observed"]
+            rows.append({"Parâmetro": v["metric"], "Observado": f"{o['value']:g} ({o['station']}, {local(o['t'])})",
+                         "Mais provável": v["likely"], "Mais gravoso": v["worst"],
+                         "Modelos": ", ".join(f"{k} {x:g}" for k, x in (v["deterministic"] or {}).items())})
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch") if rows else st.caption("Sem observações.")
+        if any(v.get("note") for v in summary["verification"]):
+            st.caption("Vento: o observado é vento médio (o IPMA não publica rajadas).")
+    st.markdown("**Evolução da probabilidade ao longo do episódio**")
+    prob_rows = []
+    for r in records:
+        for i in r["risk"]:
+            p = i.get("probability") or {}
+            for k in (1, 2, 3):
+                v = p.get(str(k), p.get(k))
+                if v is not None:
+                    prob_rows.append({"t": r["t"], "Parâmetro": i["metric"], "Nível": f"≥ {LEVELS[k]}", "p": v})
+    df = pd.DataFrame(prob_rows)
+    if not df.empty:
+        df["t"] = pd.to_datetime(df["t"], utc=True).dt.tz_convert(LISBON).dt.tz_localize(None)
+        chart = alt.Chart(df).mark_line(point=True).encode(
+            x=alt.X("t:T", title="Hora da análise", axis=alt.Axis(format="%d/%m %Hh", labelAngle=0)),
+            y=alt.Y("p:Q", title="Probabilidade", axis=alt.Axis(format="%"), scale=alt.Scale(domain=[0, 1])),
+            color=alt.Color("Nível:N", scale=alt.Scale(domain=[f"≥ {LEVELS[k]}" for k in (1, 2, 3)],
+                                                       range=[COLORS[1], COLORS[2], COLORS[3]]),
+                            legend=alt.Legend(orient="bottom", title=None)),
+            facet=alt.Facet("Parâmetro:N", columns=1, title=None),
+            tooltip=["Parâmetro:N", "Nível:N", alt.Tooltip("t:T", format="%d/%m %H:%M"), alt.Tooltip("p:Q", format=".0%")])
+        st.altair_chart(chart.properties(height=110), width="stretch")
+    st.markdown("**Consequências registadas**")
+    if summary.get("consequencias"):
+        for c in summary["consequencias"]:
+            st.markdown(f"- {c}")
+    else:
+        st.caption(f"Sem registo. Para acrescentar, edite episodios/{ep_id}/resumo.json no ramo meteo-arquivo "
+                   "(campo «consequencias»); o arquivo mantém o que lá escrever.")

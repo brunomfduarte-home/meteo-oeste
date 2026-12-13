@@ -80,3 +80,27 @@ jobs:
           SMPC_APP_URL: https://meteo-oeste-smpc-obidos.streamlit.app/
           SMPC_TEST_ALERT: ${{ inputs.testar_alerta }}
         run: python notify.py "$RUNNER_TEMP/meteo-snapshot.json"
+      - name: Arquivar episódio de aviso (ramo meteo-arquivo)
+        if: always() && steps.reanalise.outcome == 'success' && steps.reanalise.outputs.skip != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          snap="$RUNNER_TEMP/meteo-snapshot.json"
+          if ! python -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get('archive') else 1)" "$snap"; then
+            echo "Sem episódio ativo."; exit 0
+          fi
+          ab=meteo-arquivo
+          wt="$RUNNER_TEMP/arquivo"
+          if git ls-remote --exit-code origin "refs/heads/$ab" > /dev/null; then
+            git fetch --no-tags --depth 1 origin "$ab"
+            git worktree add --detach "$wt" FETCH_HEAD
+          else
+            git worktree add --detach "$wt"
+            git -C "$wt" checkout -q --orphan arquivo-novo
+            git -C "$wt" rm -rq --cached .
+            find "$wt" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          fi
+          python archive.py "$snap" "$wt"
+          git -C "$wt" add -A
+          git -C "$wt" commit -q -m "Arquivo de episódio de aviso"
+          git -C "$wt" push -q origin "HEAD:refs/heads/$ab"

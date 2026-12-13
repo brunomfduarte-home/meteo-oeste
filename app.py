@@ -34,6 +34,17 @@ def read_snapshot(repo, _token):
     return json.loads(Path("snapshot.json").read_text(encoding="utf-8"))
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def read_archive(repo, _token, path):
+    """Ficheiros do arquivo de episódios (ramo meteo-arquivo)."""
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo or ""):
+        raise ValueError("Repositório inválido")
+    if _token:
+        return get_json(f"https://api.github.com/repos/{repo}/contents/{path}?ref=meteo-arquivo",
+                        {"Accept": "application/vnd.github.raw+json", "Authorization": f"Bearer {_token}"})
+    return get_json(f"https://raw.githubusercontent.com/{repo}/meteo-arquivo/{path}")
+
+
 @st.cache_data(ttl=900, show_spinner="A recalcular a análise com os dados mais recentes…")
 def live_report(_previous, stamp):
     """Recalcula no painel quando a tarefa agendada está atrasada (sem trajetórias, que são pesadas)."""
@@ -274,9 +285,12 @@ def panel():
             st.info("Dados insuficientes para esta janela.")
 
 
-    t_meteo, t_traj, t_obs, t_hist, public, events, tech = st.tabs(
+    t_meteo, t_traj, t_obs, t_hist, t_ep, public, events, tech = st.tabs(
         ["📈 Meteogramas", "🌀 Trajetórias", "📡 Observado e radar", "📚 Eventos passados",
-         "🏠 Comunicado à população", "🎪 Eventos ao ar livre", "⚙️ Detalhe técnico"])
+         "🗂️ Histórico de episódios", "🏠 Comunicado à população", "🎪 Eventos ao ar livre", "⚙️ Detalhe técnico"])
+    with t_ep:
+        repo, token = setting("SMPC_REPO") or DEFAULT_REPO, setting("SMPC_GITHUB_TOKEN")
+        ui.episodes(lambda path: read_archive(repo, token, path))
     with t_meteo:
         ui.meteograms(report)
     with t_traj:

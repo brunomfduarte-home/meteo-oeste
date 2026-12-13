@@ -6,8 +6,9 @@ Para cada parâmetro com critério IPMA (rajada, chuva em 6 h, chuva em 1 h):
 - probabilidade de atingir cada nível (média dos ensembles ECMWF ENS e NOAA GEFS);
 - concordância entre fontes: modelos determinísticos, ensembles, aviso IPMA e observações (nowcast).
 
-Só é notificado o risco GRAVOSO (nível Laranja ou superior) previsto nas próximas 72 h, com
-probabilidade e grau de concordância. Também se notifica quando esse risco deixa de se verificar.
+É notificado o risco Amarelo ou superior previsto nas próximas 72 h, com probabilidade e grau de
+concordância, uma vez por cada subida de nível. O fim do risco só é notificado quando desce de
+Laranja ou superior.
 """
 import math
 import statistics
@@ -15,7 +16,8 @@ from datetime import timedelta
 
 H = timedelta(hours=1)
 HORIZON = 72
-NOTIFY_LEVEL = 2  # Laranja
+NOTIFY_LEVEL = 1  # Amarelo ou superior (cada subida de nível é notificada uma vez)
+END_LEVEL = 2     # fim do risco só é notificado quando desce de Laranja ou superior
 PROB_MIN = {1: 0.5, 2: 0.3, 3: 0.2}  # probabilidade mínima nos ensembles para considerar o nível
 SEGMENTS = [("0–24 h", 0, 24), ("24–48 h", 24, 48), ("48–72 h", 48, 72)]
 PHENOMENON = {"Rajada": "vento", "Chuva 6h": "precipita", "Chuva 1h": "precipita"}
@@ -207,14 +209,14 @@ def describe(m, item):
 
 
 def alerts(m, previous_risk, risk):
-    """Notificações: risco gravoso novo ou agravado, e fim do risco gravoso."""
+    """Notificações: risco novo ou agravado (≥ Amarelo) e fim de risco Laranja ou superior."""
     old = {i["metric"]: i["level"] for i in (previous_risk or {}).get("items", [])}
     out = []
     for item in risk["items"]:
         before, now_level = old.get(item["metric"], 0), item["level"]
         if now_level >= NOTIFY_LEVEL and now_level > before:
             out.append(describe(m, item))
-        elif before >= NOTIFY_LEVEL and now_level < NOTIFY_LEVEL:
+        elif before >= END_LEVEL and now_level < END_LEVEL:
             out.append(f"✅ {item['metric']}: deixou de haver risco Laranja ou superior nas próximas 72 h "
                        f"(agora: {m.LEVELS[now_level]}).")
     return out

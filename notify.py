@@ -20,7 +20,7 @@ WARN_URL = "https://www.ipma.pt/pt/otempo/prev-sam/"
 
 
 def build(report):
-    alerts = list(report.get("alerts", []))  # só risco gravoso (≥ Laranja até 72 h) e o seu fim
+    alerts = list(report.get("alerts", []))  # risco ≥ Amarelo até 72 h (cada subida uma vez) e fim do Laranja+
     lines = list(alerts)
     for source, count in sorted(report.get("consecutive_failures", {}).items()):
         if count == FAILURE_ALERT_AT:

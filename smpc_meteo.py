@@ -288,9 +288,9 @@ def run(previous, now=None, tracks=True, force_storm=False):
         report["watch"]["since"] = previous["watch"].get("since", report["watch"]["since"])
     report["alerts"] += risk.early_alerts(previous.get("watch"), report["watch"])
     if report["warnings"] is not None:
-        # Técnicos: avisos IPMA ≥ Laranja de fenómenos que a análise dos modelos não cobre
+        # Técnicos: avisos IPMA ≥ Amarelo de fenómenos que a análise dos modelos não cobre
         tech, report["official_notified"] = official_mod.diff(
-            previous.get("official_notified"), report["warnings"], now, min_level=2,
+            previous.get("official_notified"), report["warnings"], now, min_level=1,
             phenomena=set(official_mod.PHEN) - {"Vento", "Precipitação"})
         report["alerts"] += [f"{official_mod.DOT[e['level']]} IPMA · {e['phenomenon']} {e['level']}"
                              f"{' (agravamento)' if e['change'] == 'agravamento' else ''} · "

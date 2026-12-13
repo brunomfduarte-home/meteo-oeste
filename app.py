@@ -291,8 +291,8 @@ def panel():
         for alert in report.get("alerts", []):
             st.code(alert, language=None)
         if not report.get("alerts"):
-            st.caption("Nenhuma notificação: só se notifica risco Laranja ou superior nas próximas 72 h "
-                       "(e o fim desse risco).")
+            st.caption("Nenhuma notificação: notifica-se risco Amarelo ou superior nas próximas 72 h "
+                       "(uma vez por subida de nível) e o fim de um risco Laranja ou superior.")
         st.subheader("Alterações detetadas para revisão")
         for change in report["changes"]:
             st.write(change)

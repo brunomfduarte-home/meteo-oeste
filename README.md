@@ -8,12 +8,12 @@ Painel de apoio à decisão (Streamlit) e reanálise agendada (GitHub Actions).
 - `risk.py`: avaliação a 0–72 h por parâmetro com critério IPMA: cenário mais provável (mediana dos ensembles), cenário mais gravoso (percentil 90 ou o modelo determinístico mais alto), probabilidade de cada nível e concordância entre os modelos determinísticos (ECMWF, GFS, ICON, Météo-France), os ensembles (ECMWF ENS, NOAA GEFS), o aviso IPMA e as observações.
 - `meteogram.py`: séries horárias de -24 h a +168 h para os meteogramas do painel.
 - `events.json` / `events.py`: eventos extremos passados com consequências registadas e fontes, comparados com o cenário mais gravoso previsto. O SMPC pode acrescentar os seus registos.
-- `notify.py`: envia por ntfy e/ou Telegram **só risco gravoso**: nível Laranja ou superior previsto nas próximas 72 h, quando surge ou se agrava, e quando deixa de se verificar. A mensagem inclui a probabilidade, a concordância entre os modelos, o aviso IPMA, o observado, a referência histórica e a trajetória da depressão. Também avisa quando uma fonte falha 3 vezes seguidas.
+- `notify.py`: envia por ntfy e/ou Telegram o risco **Amarelo ou superior** previsto nas próximas 72 h, uma vez por cada subida de nível, e o fim de um risco Laranja ou superior. A mensagem inclui a probabilidade, a concordância entre os modelos, o aviso IPMA, o observado, a referência histórica e a trajetória da depressão. Também avisa quando uma fonte falha 3 vezes seguidas.
 - `app.py`: lê o snapshot. Se a tarefa agendada estiver atrasada mais de 95 min, recalcula no painel (sem trajetórias). Sem análise válida até 6 h, mostra **SEM DADOS** com ligação ao IPMA.
 
 ## Canal público (Telegram e/ou ntfy)
 
-`official.py` reúne os avisos do IPMA para Leiria (todos os fenómenos) e envia-os numa mensagem em português e inglês, com uma medida de autoproteção por fenómeno e a ligação «Acompanhe os avisos meteorológicos». Regra contra repetição: os avisos do mesmo fenómeno e nível que se sobrepõem são agrupados, e ajustes de horas, prolongamentos e reemissões no mesmo período ou dia não voltam a ser notificados. Um agravamento é sempre notificado. Os técnicos recebem também, no ntfy interno, os avisos IPMA Laranja ou Vermelho de agitação, calor, frio, trovoada, nevoeiro e neve.
+`official.py` reúne os avisos do IPMA para Leiria (todos os fenómenos) e envia-os numa mensagem em português e inglês, com uma medida de autoproteção por fenómeno e a ligação «Acompanhe os avisos meteorológicos». Regra contra repetição: os avisos do mesmo fenómeno e nível que se sobrepõem são agrupados, e ajustes de horas, prolongamentos e reemissões no mesmo período ou dia não voltam a ser notificados. Um agravamento é sempre notificado. Os técnicos recebem também, no ntfy interno, os avisos IPMA (Amarelo, Laranja e Vermelho) de agitação, calor, frio, trovoada, nevoeiro e neve, sem repetição.
 
 | Secret | Uso |
 |---|---|

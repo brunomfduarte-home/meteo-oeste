@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-14T09:15:34.548366+00:00",
-  "records": 72,
+  "end": "2026-12-14T09:30:47.659289+00:00",
+  "records": 73,
   "max_level": "Sem sinal",
   "title": "Vigilância · máximo Sem sinal",
   "metrics": {
@@ -70,7 +70,7 @@
         "station": "Santa Cruz (Aeródromo)",
         "t": "2026-12-14T08:00:00+00:00"
       },
-      "forecast_at": "2026-12-14T09:15:34.548366+00:00",
+      "forecast_at": "2026-12-14T09:30:47.659289+00:00",
       "likely": 6.6,
       "worst": 8.5,
       "deterministic": {

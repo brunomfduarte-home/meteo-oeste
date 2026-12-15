@@ -1,10 +1,10 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-15T20:30:48.595121+00:00",
-  "records": 214,
-  "max_level": "Sem sinal",
-  "title": "Vigilância · máximo Sem sinal",
+  "end": "2026-12-15T20:45:32.403018+00:00",
+  "records": 215,
+  "max_level": "Amarelo",
+  "title": "Agitação Marítima · máximo Amarelo",
   "metrics": {
     "Rajada": {
       "max_level": 0,
@@ -21,12 +21,19 @@
   },
   "first_alerts": [],
   "early_warnings": [],
-  "official": [],
+  "official": [
+    {
+      "phenomenon": "Agitação Marítima",
+      "level": "Amarelo",
+      "start": "2026-12-18T12:00:00+00:00",
+      "end": "2026-12-18T19:00:00+00:00"
+    }
+  ],
   "observed_peaks": {
     "wind": {
-      "value": 23.0,
+      "value": 24.1,
       "station": "Cabo Carvoeiro",
-      "t": "2026-12-15T06:00:00+00:00"
+      "t": "2026-12-15T20:00:00+00:00"
     },
     "rain_1h": {
       "value": 0.1,
@@ -83,18 +90,18 @@
     {
       "metric": "Rajada",
       "observed": {
-        "value": 23.0,
+        "value": 24.1,
         "station": "Cabo Carvoeiro",
-        "t": "2026-12-15T06:00:00+00:00"
+        "t": "2026-12-15T20:00:00+00:00"
       },
-      "forecast_at": "2026-12-15T07:45:37.610334+00:00",
-      "likely": 50.6,
-      "worst": 56.9,
+      "forecast_at": "2026-12-15T20:45:32.403018+00:00",
+      "likely": 49.0,
+      "worst": 58.0,
       "deterministic": {
-        "GFS": 43.6,
-        "ECMWF": 48.6,
-        "ICON": 39.6,
-        "Météo-France": 51.5
+        "GFS": 44.3,
+        "ECMWF": 56.5,
+        "ICON": 46.4,
+        "Météo-France": 55.8
       },
       "note": "Observado é vento médio (o IPMA não publica rajadas)"
     }

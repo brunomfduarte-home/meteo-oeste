@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-15T00:15:35.485934+00:00",
-  "records": 132,
+  "end": "2026-12-15T00:30:45.417588+00:00",
+  "records": 133,
   "max_level": "Sem sinal",
   "title": "Vigilância · máximo Sem sinal",
   "metrics": {
@@ -87,7 +87,7 @@
         "station": "Cabo Carvoeiro",
         "t": "2026-12-14T23:00:00+00:00"
       },
-      "forecast_at": "2026-12-15T00:15:35.485934+00:00",
+      "forecast_at": "2026-12-15T00:30:45.417588+00:00",
       "likely": 48.8,
       "worst": 57.5,
       "deterministic": {

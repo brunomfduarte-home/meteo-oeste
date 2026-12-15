@@ -8,7 +8,6 @@ SMPC_TELEGRAM_TOKEN e SMPC_TELEGRAM_CHAT. Sem secrets configurados, não envia n
 import json
 import os
 import sys
-from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 import events
@@ -58,6 +57,24 @@ def post(url, data, headers):
             raise OSError(f"HTTP {r.status}")
 
 
+def ntfy(topic, title, body, priority, tags=None, click=None):
+    """Publica no ntfy em JSON (tudo em UTF-8).
+
+    Os cabeçalhos HTTP (Title, Tags…) são enviados em latin-1 pelo Python e o ntfy lê-os como
+    UTF-8, pelo que "Ó", "·" ou "—" apareciam como "?" no telemóvel. Em JSON não há esse problema.
+    """
+    server = (os.getenv("SMPC_NTFY_SERVER") or "https://ntfy.sh").rstrip("/")
+    payload = {"topic": topic, "title": title, "message": body, "priority": int(priority)}
+    if tags:
+        payload["tags"] = list(tags)
+    if click:
+        payload["click"] = click
+    headers = {"Content-Type": "application/json; charset=utf-8"}
+    if os.getenv("SMPC_NTFY_TOKEN"):
+        headers["Authorization"] = f"Bearer {os.environ['SMPC_NTFY_TOKEN']}"
+    post(server + "/", json.dumps(payload, ensure_ascii=False).encode("utf-8"), headers)
+
+
 def public(report):
     """Canal público (Telegram e/ou tópico ntfy público): avisos IPMA bilingues, sem repetição."""
     items = report.get("public_items") or []
@@ -76,11 +93,8 @@ def public(report):
             failed.append(f"Telegram público: {type(error).__name__}")
     topic = os.getenv("SMPC_NTFY_PUBLIC_TOPIC", "").strip()
     if topic:
-        server = (os.getenv("SMPC_NTFY_SERVER") or "https://ntfy.sh").rstrip("/")
         try:
-            post(f"{server}/{quote(topic)}", body.encode("utf-8"),
-                 {"Title": "Avisos meteorológicos · Óbidos",  # cabeçalho só aceita latin-1 (sem emojis)
-                  "Priority": str(priority), "Click": official.TIMELINE})
+            ntfy(topic, "Avisos meteorológicos · Óbidos", body, priority, click=official.TIMELINE)
             sent.append("ntfy público")
         except Exception as error:
             failed.append(f"ntfy público: {error}")
@@ -106,13 +120,8 @@ def main(path):
     sent, failed = [], []
     topic = os.getenv("SMPC_NTFY_TOPIC", "").strip()
     if topic:
-        server = (os.getenv("SMPC_NTFY_SERVER") or "https://ntfy.sh").rstrip("/")
-        headers = {"Title": title, "Priority": str(priority),  # o título só usa caracteres latin-1
-                   "Tags": "warning"}
-        if os.getenv("SMPC_NTFY_TOKEN"):
-            headers["Authorization"] = f"Bearer {os.environ['SMPC_NTFY_TOKEN']}"
         try:
-            post(f"{server}/{quote(topic)}", body.encode("utf-8"), headers)
+            ntfy(topic, title, body, priority, tags=["warning"], click=os.getenv("SMPC_APP_URL") or None)
             sent.append("ntfy")
         except Exception as error:
             failed.append(f"ntfy: {error}")

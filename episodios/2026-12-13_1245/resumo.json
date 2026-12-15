@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-15T02:30:56.029483+00:00",
-  "records": 141,
+  "end": "2026-12-15T02:45:41.107357+00:00",
+  "records": 142,
   "max_level": "Sem sinal",
   "title": "Vigilância · máximo Sem sinal",
   "metrics": {
@@ -24,9 +24,9 @@
   "official": [],
   "observed_peaks": {
     "wind": {
-      "value": 15.8,
+      "value": 16.2,
       "station": "Cabo Carvoeiro",
-      "t": "2026-12-15T00:00:00+00:00"
+      "t": "2026-12-15T02:00:00+00:00"
     },
     "rain_1h": {
       "value": 0.1,
@@ -83,12 +83,12 @@
     {
       "metric": "Rajada",
       "observed": {
-        "value": 15.8,
+        "value": 16.2,
         "station": "Cabo Carvoeiro",
-        "t": "2026-12-15T00:00:00+00:00"
+        "t": "2026-12-15T02:00:00+00:00"
       },
-      "forecast_at": "2026-12-15T01:45:35.020192+00:00",
-      "likely": 49.9,
+      "forecast_at": "2026-12-15T02:45:41.107357+00:00",
+      "likely": 50.6,
       "worst": 57.9,
       "deterministic": {
         "GFS": 39.6,

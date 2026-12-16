@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-16T07:45:36.695073+00:00",
-  "records": 260,
+  "end": "2026-12-16T08:00:57.824399+00:00",
+  "records": 261,
   "max_level": "Amarelo",
   "title": "Agitação Marítima · máximo Amarelo",
   "metrics": {
@@ -94,12 +94,12 @@
         "station": "Cabo Carvoeiro",
         "t": "2026-12-16T07:00:00+00:00"
       },
-      "forecast_at": "2026-12-16T07:45:36.695073+00:00",
-      "likely": 49.9,
-      "worst": 55.8,
+      "forecast_at": "2026-12-16T08:00:57.824399+00:00",
+      "likely": 51.1,
+      "worst": 58.2,
       "deterministic": {
-        "GFS": 44.3,
-        "ECMWF": 46.1,
+        "GFS": 48.6,
+        "ECMWF": 46.8,
         "ICON": 50.0,
         "Météo-France": 51.1
       },

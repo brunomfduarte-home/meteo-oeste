@@ -1,17 +1,17 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-16T16:30:47.413026+00:00",
-  "records": 296,
+  "end": "2026-12-16T16:45:33.931890+00:00",
+  "records": 297,
   "max_level": "Amarelo",
-  "title": "Agitação Marítima, Rajada · máximo Amarelo",
+  "title": "Agitação Marítima, Chuva 1h, Rajada · máximo Amarelo",
   "metrics": {
     "Rajada": {
       "max_level": 1,
       "unit": "km/h"
     },
     "Chuva 1h": {
-      "max_level": 0,
+      "max_level": 1,
       "unit": "mm/1h"
     },
     "Chuva 6h": {
@@ -26,6 +26,13 @@
       "at": "2026-12-16T14:00:58.585805+00:00",
       "peak_forecast": "2026-12-19T14:00:00+00:00",
       "lead_hours": 72
+    },
+    {
+      "metric": "Chuva 1h",
+      "level": "Amarelo",
+      "at": "2026-12-16T16:45:33.931890+00:00",
+      "peak_forecast": "2026-12-19T13:00:00+00:00",
+      "lead_hours": 68
     }
   ],
   "early_warnings": [],
@@ -44,30 +51,30 @@
       "t": "2026-12-16T09:00:00+00:00"
     },
     "rain_1h": {
-      "value": 4.5,
+      "value": 12.2,
       "station": "Torres Vedras, Dois Portos",
-      "t": "2026-12-16T12:00:00+00:00"
+      "t": "2026-12-16T16:00:00+00:00"
     },
     "rain_6h": {
-      "value": 14.7,
-      "station": "Santa Cruz (Aeródromo)",
-      "t": "2026-12-16T15:00:00+00:00"
+      "value": 20.5,
+      "station": "Torres Vedras, Dois Portos",
+      "t": "2026-12-16T16:00:00+00:00"
     },
     "rain_24h": {
-      "value": 14.7,
-      "station": "Santa Cruz (Aeródromo)",
-      "t": "2026-12-16T15:00:00+00:00"
+      "value": 20.6,
+      "station": "Torres Vedras, Dois Portos",
+      "t": "2026-12-16T16:00:00+00:00"
     }
   },
   "verification": [
     {
       "metric": "Chuva 6h",
       "observed": {
-        "value": 14.7,
-        "station": "Santa Cruz (Aeródromo)",
-        "t": "2026-12-16T15:00:00+00:00"
+        "value": 20.5,
+        "station": "Torres Vedras, Dois Portos",
+        "t": "2026-12-16T16:00:00+00:00"
       },
-      "forecast_at": "2026-12-16T16:30:47.413026+00:00",
+      "forecast_at": "2026-12-16T16:45:33.931890+00:00",
       "likely": 4.7,
       "worst": 7.7,
       "deterministic": {
@@ -81,17 +88,17 @@
     {
       "metric": "Chuva 1h",
       "observed": {
-        "value": 4.5,
+        "value": 12.2,
         "station": "Torres Vedras, Dois Portos",
-        "t": "2026-12-16T12:00:00+00:00"
+        "t": "2026-12-16T16:00:00+00:00"
       },
-      "forecast_at": "2026-12-16T13:45:34.761417+00:00",
-      "likely": 5.3,
-      "worst": 6.3,
+      "forecast_at": "2026-12-16T16:45:33.931890+00:00",
+      "likely": 0.8,
+      "worst": 0.8,
       "deterministic": {
-        "GFS": 3.1,
-        "ICON": 5.3,
-        "Météo-France": 6.3
+        "GFS": 0.7,
+        "ICON": 0.8,
+        "Météo-France": 0.8
       },
       "note": null
     },

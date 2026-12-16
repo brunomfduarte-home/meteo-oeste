@@ -1,10 +1,10 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-16T20:30:43.415238+00:00",
-  "records": 312,
-  "max_level": "Amarelo",
-  "title": "Agitação Marítima, Chuva 1h, Rajada · máximo Amarelo",
+  "end": "2026-12-16T20:45:38.126316+00:00",
+  "records": 313,
+  "max_level": "Laranja",
+  "title": "Agitação Marítima, Chuva 1h, Rajada · máximo Laranja",
   "metrics": {
     "Rajada": {
       "max_level": 1,
@@ -41,7 +41,13 @@
       "phenomenon": "Agitação Marítima",
       "level": "Amarelo",
       "start": "2026-12-18T12:00:00+00:00",
-      "end": "2026-12-19T07:00:00+00:00"
+      "end": "2026-12-19T12:00:00+00:00"
+    },
+    {
+      "phenomenon": "Agitação Marítima",
+      "level": "Laranja",
+      "start": "2026-12-19T12:00:00+00:00",
+      "end": "2026-12-19T19:00:00+00:00"
     }
   ],
   "observed_peaks": {
@@ -61,9 +67,9 @@
       "t": "2026-12-16T17:00:00+00:00"
     },
     "rain_24h": {
-      "value": 23.1,
-      "station": "Santa Cruz (Aeródromo)",
-      "t": "2026-12-16T19:00:00+00:00"
+      "value": 23.2,
+      "station": "Torres Vedras, Dois Portos",
+      "t": "2026-12-16T20:00:00+00:00"
     }
   },
   "verification": [

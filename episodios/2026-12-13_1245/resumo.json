@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-16T10:30:45.307481+00:00",
-  "records": 271,
+  "end": "2026-12-16T10:45:34.723178+00:00",
+  "records": 272,
   "max_level": "Amarelo",
   "title": "Agitação Marítima · máximo Amarelo",
   "metrics": {
@@ -36,53 +36,53 @@
       "t": "2026-12-16T09:00:00+00:00"
     },
     "rain_1h": {
-      "value": 0.1,
-      "station": "Santa Cruz (Aeródromo)",
-      "t": "2026-12-14T08:00:00+00:00"
+      "value": 0.2,
+      "station": "Rio Maior",
+      "t": "2026-12-16T10:00:00+00:00"
     },
     "rain_6h": {
-      "value": 0.1,
-      "station": "Cabo Carvoeiro",
-      "t": "2026-12-13T12:00:00+00:00"
+      "value": 0.2,
+      "station": "Rio Maior",
+      "t": "2026-12-16T10:00:00+00:00"
     },
     "rain_24h": {
-      "value": 0.1,
-      "station": "Cabo Carvoeiro",
-      "t": "2026-12-13T12:00:00+00:00"
+      "value": 0.2,
+      "station": "Rio Maior",
+      "t": "2026-12-16T10:00:00+00:00"
     }
   },
   "verification": [
     {
       "metric": "Chuva 6h",
       "observed": {
-        "value": 0.1,
-        "station": "Cabo Carvoeiro",
-        "t": "2026-12-13T12:00:00+00:00"
+        "value": 0.2,
+        "station": "Rio Maior",
+        "t": "2026-12-16T10:00:00+00:00"
       },
-      "forecast_at": "2026-12-13T13:00:54.504708+00:00",
-      "likely": 2.1,
-      "worst": 13.6,
+      "forecast_at": "2026-12-16T10:45:34.723178+00:00",
+      "likely": 8.1,
+      "worst": 15.9,
       "deterministic": {
-        "GFS": 0.0,
-        "ECMWF": 10.5,
-        "ICON": 4.6,
-        "Météo-France": 3.9
+        "GFS": 8.0,
+        "ECMWF": 9.9,
+        "ICON": 10.0,
+        "Météo-France": 15.9
       },
       "note": null
     },
     {
       "metric": "Chuva 1h",
       "observed": {
-        "value": 0.1,
-        "station": "Santa Cruz (Aeródromo)",
-        "t": "2026-12-14T08:00:00+00:00"
+        "value": 0.2,
+        "station": "Rio Maior",
+        "t": "2026-12-16T10:00:00+00:00"
       },
-      "forecast_at": "2026-12-14T09:45:35.128283+00:00",
-      "likely": 6.6,
-      "worst": 8.5,
+      "forecast_at": "2026-12-16T10:45:34.723178+00:00",
+      "likely": 5.6,
+      "worst": 6.3,
       "deterministic": {
-        "GFS": 8.5,
-        "ICON": 6.6,
+        "GFS": 3.7,
+        "ICON": 5.6,
         "Météo-France": 6.3
       },
       "note": null
@@ -94,7 +94,7 @@
         "station": "Cabo Carvoeiro",
         "t": "2026-12-16T09:00:00+00:00"
       },
-      "forecast_at": "2026-12-16T10:30:45.307481+00:00",
+      "forecast_at": "2026-12-16T10:45:34.723178+00:00",
       "likely": 53.6,
       "worst": 63.4,
       "deterministic": {

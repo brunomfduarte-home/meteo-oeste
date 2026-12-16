@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-16T00:30:45.920696+00:00",
-  "records": 230,
+  "end": "2026-12-16T00:45:31.791460+00:00",
+  "records": 231,
   "max_level": "Amarelo",
   "title": "Agitação Marítima · máximo Amarelo",
   "metrics": {
@@ -31,9 +31,9 @@
   ],
   "observed_peaks": {
     "wind": {
-      "value": 24.5,
+      "value": 29.2,
       "station": "Cabo Carvoeiro",
-      "t": "2026-12-15T23:00:00+00:00"
+      "t": "2026-12-16T00:00:00+00:00"
     },
     "rain_1h": {
       "value": 0.1,
@@ -90,11 +90,11 @@
     {
       "metric": "Rajada",
       "observed": {
-        "value": 24.5,
+        "value": 29.2,
         "station": "Cabo Carvoeiro",
-        "t": "2026-12-15T23:00:00+00:00"
+        "t": "2026-12-16T00:00:00+00:00"
       },
-      "forecast_at": "2026-12-16T00:30:45.920696+00:00",
+      "forecast_at": "2026-12-16T00:45:31.791460+00:00",
       "likely": 49.5,
       "worst": 56.5,
       "deterministic": {

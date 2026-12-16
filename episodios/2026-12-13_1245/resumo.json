@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-16T21:30:47.679561+00:00",
-  "records": 316,
+  "end": "2026-12-16T21:41:04.935812+00:00",
+  "records": 317,
   "max_level": "Laranja",
   "title": "Agitação Marítima, Chuva 1h, Rajada · máximo Laranja",
   "metrics": {
@@ -67,9 +67,9 @@
       "t": "2026-12-16T17:00:00+00:00"
     },
     "rain_24h": {
-      "value": 23.2,
+      "value": 23.3,
       "station": "Torres Vedras, Dois Portos",
-      "t": "2026-12-16T20:00:00+00:00"
+      "t": "2026-12-16T21:00:00+00:00"
     }
   },
   "verification": [

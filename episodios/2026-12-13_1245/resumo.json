@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-16T14:30:49.880224+00:00",
-  "records": 288,
+  "end": "2026-12-16T14:45:34.180913+00:00",
+  "records": 289,
   "max_level": "Amarelo",
   "title": "Agitação Marítima, Rajada · máximo Amarelo",
   "metrics": {
@@ -49,25 +49,25 @@
       "t": "2026-12-16T12:00:00+00:00"
     },
     "rain_6h": {
-      "value": 10.2,
+      "value": 12.1,
       "station": "Santa Cruz (Aeródromo)",
-      "t": "2026-12-16T13:00:00+00:00"
+      "t": "2026-12-16T14:00:00+00:00"
     },
     "rain_24h": {
-      "value": 10.2,
+      "value": 12.1,
       "station": "Santa Cruz (Aeródromo)",
-      "t": "2026-12-16T13:00:00+00:00"
+      "t": "2026-12-16T14:00:00+00:00"
     }
   },
   "verification": [
     {
       "metric": "Chuva 6h",
       "observed": {
-        "value": 10.2,
+        "value": 12.1,
         "station": "Santa Cruz (Aeródromo)",
-        "t": "2026-12-16T13:00:00+00:00"
+        "t": "2026-12-16T14:00:00+00:00"
       },
-      "forecast_at": "2026-12-16T14:30:49.880224+00:00",
+      "forecast_at": "2026-12-16T14:45:34.180913+00:00",
       "likely": 4.2,
       "worst": 6.9,
       "deterministic": {

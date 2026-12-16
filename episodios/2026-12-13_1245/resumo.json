@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-16T15:15:35.588433+00:00",
-  "records": 291,
+  "end": "2026-12-16T15:30:47.054457+00:00",
+  "records": 292,
   "max_level": "Amarelo",
   "title": "Agitação Marítima, Rajada · máximo Amarelo",
   "metrics": {
@@ -67,7 +67,7 @@
         "station": "Santa Cruz (Aeródromo)",
         "t": "2026-12-16T14:00:00+00:00"
       },
-      "forecast_at": "2026-12-16T15:15:35.588433+00:00",
+      "forecast_at": "2026-12-16T15:30:47.054457+00:00",
       "likely": 4.7,
       "worst": 7.7,
       "deterministic": {

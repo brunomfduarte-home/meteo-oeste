@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-16T13:00:56.572633+00:00",
-  "records": 282,
+  "end": "2026-12-16T13:15:34.146094+00:00",
+  "records": 283,
   "max_level": "Amarelo",
   "title": "Agitação Marítima · máximo Amarelo",
   "metrics": {
@@ -59,12 +59,12 @@
         "station": "Santa Cruz (Aeródromo)",
         "t": "2026-12-16T12:00:00+00:00"
       },
-      "forecast_at": "2026-12-16T13:00:56.572633+00:00",
+      "forecast_at": "2026-12-16T13:15:34.146094+00:00",
       "likely": 4.2,
       "worst": 6.9,
       "deterministic": {
         "GFS": 1.2,
-        "ECMWF": 3.8,
+        "ECMWF": 5.8,
         "ICON": 1.8,
         "Météo-France": 1.8
       },
@@ -77,7 +77,7 @@
         "station": "Torres Vedras, Dois Portos",
         "t": "2026-12-16T12:00:00+00:00"
       },
-      "forecast_at": "2026-12-16T13:00:56.572633+00:00",
+      "forecast_at": "2026-12-16T13:15:34.146094+00:00",
       "likely": 5.3,
       "worst": 6.3,
       "deterministic": {

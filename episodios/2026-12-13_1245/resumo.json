@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-16T23:30:55.227036+00:00",
-  "records": 325,
+  "end": "2026-12-16T23:45:39.877664+00:00",
+  "records": 326,
   "max_level": "Laranja",
   "title": "Agitação Marítima, Chuva 1h, Rajada · máximo Laranja",
   "metrics": {
@@ -67,9 +67,9 @@
       "t": "2026-12-16T17:00:00+00:00"
     },
     "rain_24h": {
-      "value": 23.3,
-      "station": "Torres Vedras, Dois Portos",
-      "t": "2026-12-16T21:00:00+00:00"
+      "value": 23.5,
+      "station": "Santa Cruz (Aeródromo)",
+      "t": "2026-12-16T23:00:00+00:00"
     }
   },
   "verification": [

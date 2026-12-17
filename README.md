@@ -20,6 +20,10 @@ Definidos em `params.py`, com os critérios do IPMA para o distrito de Leiria:
 
 Nos gráficos: **verde = mais provável**, **vermelho tracejado = mais gravoso**, faixa azul = 80 % dos membros dos ensembles, preto = observado (nowcast), pontilhado = modelos determinísticos.
 
+## Mapa · observações e avisos
+
+`mapa.py` (primeiro separador do painel): mapa com zoom para a região de Óbidos com as **estações IPMA até 75 km e os valores observados** escritos em cada uma (resumo de vento médio, chuva em 1 h e temperatura, ou um parâmetro à escolha: vento, chuva 1/6/24 h, temperatura e mínima/máxima de 24 h, humidade, pressão). Na chuva e na temperatura máxima, a cor do ponto segue os limiares IPMA. Por baixo, os distritos coloridos pelo aviso IPMA mais alto (agora, 24 h ou 72 h) e o concelho de Óbidos em destaque. Limites administrativos: CAOP (Direção-Geral do Território), simplificados em `data/regiao.geojson`.
+
 ## Nowcast: as previsões estão a verificar-se?
 
 `nowcast.py` compara, nas últimas 6 h, o observado nas estações IPMA mais próximas do litoral (Cabo Carvoeiro, Santa Cruz) e do interior (Rio Maior, Alcobaça) com o previsto **para o local de cada estação** por ECMWF, GFS e ICON: vento médio, precipitação e temperatura. Comparar com a previsão do ponto de Óbidos misturaria diferenças entre litoral e interior. O painel mostra um **quadro-resumo** com, por parâmetro, o nível a 72 h, o mais provável, o mais gravoso, a probabilidade, o observado agora e o estado da verificação («a verificar-se», «acima» ou «abaixo do previsto»). Rajadas, visibilidade, descargas elétricas e ondas não têm observação na API aberta do IPMA: o painel liga às descargas elétricas do IPMA, ao Blitzortung e às boias MONICAN do Instituto Hidrográfico.

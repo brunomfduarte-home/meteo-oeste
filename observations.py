@@ -15,6 +15,7 @@ from urllib.parse import urlencode
 UTC = timezone.utc
 OBIDOS = (39.36, -9.16)
 RADIUS_KM = 40
+MAP_RADIUS_KM = 75  # estações mostradas no mapa de observações
 STATIONS_URL = "https://api.ipma.pt/open-data/observation/meteorology/stations/stations.json"
 OBS_URL = "https://api.ipma.pt/open-data/observation/meteorology/stations/observations.json"
 VERIFY_HOURS = 12
@@ -40,7 +41,7 @@ def value(record, key):
     return float(v) if isinstance(v, (int, float)) and math.isfinite(v) and v > -90 else None
 
 
-def stations_near(raw):
+def stations_near(raw, radius=RADIUS_KM):
     features = raw.get("features", []) if isinstance(raw, dict) else raw
     out = []
     for f in features or []:
@@ -50,7 +51,7 @@ def stations_near(raw):
             continue
         lon, lat = float(coords[0]), float(coords[1])
         d = km(OBIDOS, (lat, lon))
-        if d <= RADIUS_KM:
+        if d <= radius:
             out.append({"id": str(props["idEstacao"]), "name": props.get("localEstacao", str(props["idEstacao"])),
                         "lat": lat, "lon": lon, "km": round(d), "coastal": lon <= COAST_LON})
     return sorted(out, key=lambda s: s["km"])
@@ -130,19 +131,38 @@ def preferred(scores, calm=False):
 
 
 def collect(get_json, now):
-    stations = stations_near(get_json(STATIONS_URL))
+    raw_stations = get_json(STATIONS_URL)
+    stations = stations_near(raw_stations)
     if not stations:
         raise ValueError("Sem estações IPMA no raio definido")
     obs = get_json(OBS_URL)
     out, samples = [], []
+    map_stations = [x for x in (summary(s, series(obs, s["id"]))
+                                for s in stations_near(raw_stations, MAP_RADIUS_KM)) if x]
     for s in stations:
         rows = series(obs, s["id"])
-        latest = next((r for r in reversed(rows) if any(r[k] is not None for k in ("wind", "rain", "pressure"))), None)
-        if not latest:
+        item = summary(s, rows)
+        if not item:
             continue
-        last6 = [r["rain"] for r in rows if r["t"] > latest["t"] - timedelta(hours=6) and r["rain"] is not None]
-        last24 = [r["rain"] for r in rows if r["rain"] is not None]
-        out.append({**s, "t": latest["t"].isoformat(), "wind": latest["wind"],
+        out.append(item)
+        if len(samples) < VERIFY_STATIONS and sum(r["wind"] is not None for r in rows) >= MIN_HOURS:
+            samples.append((s, rows))
+    if not out:
+        raise ValueError("Estações próximas sem observações recentes")
+    report = {"stations": out, "map_stations": map_stations, "verification": None, "history": None,
+              "nowcast_stations": []}
+    return _finish(report, get_json, obs, stations, out, samples, now)
+
+
+def summary(s, rows):
+    """Última observação de uma estação e máximos/acumulados das últimas 24 h."""
+    latest = next((r for r in reversed(rows) if any(r[k] is not None for k in ("wind", "rain", "pressure", "temp"))),
+                  None)
+    if not latest:
+        return None
+    last6 = [r["rain"] for r in rows if r["t"] > latest["t"] - timedelta(hours=6) and r["rain"] is not None]
+    last24 = [r["rain"] for r in rows if r["rain"] is not None]
+    return ({**s, "t": latest["t"].isoformat(), "wind": latest["wind"],
                     "dir": DIRECTIONS.get(latest["dir"]), "rain_1h": latest["rain"],
                     "rain_6h": round(sum(last6), 1) if last6 else None,
                     "rain_24h": round(sum(last24), 1) if last24 else None,
@@ -151,11 +171,9 @@ def collect(get_json, now):
                     "max_wind": max((r["wind"] for r in rows if r["wind"] is not None), default=None),
                     "temp_max": max((r["temp"] for r in rows if r["temp"] is not None), default=None),
                     "temp_min": min((r["temp"] for r in rows if r["temp"] is not None), default=None)})
-        if len(samples) < VERIFY_STATIONS and sum(r["wind"] is not None for r in rows) >= MIN_HOURS:
-            samples.append((s, rows))
-    if not out:
-        raise ValueError("Estações próximas sem observações recentes")
-    report = {"stations": out, "verification": None, "history": None, "nowcast_stations": []}
+
+
+def _finish(report, get_json, obs, stations, out, samples, now):
     # Nowcast: estações do litoral e do interior próximo, cada uma comparada com a previsão no seu local
     with_data = {s["id"]: s for s in out}
     coastal = [s for s in stations if s["coastal"] and s["id"] in with_data][:NOWCAST_COASTAL]

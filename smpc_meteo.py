@@ -89,6 +89,26 @@ def warnings(now):
     return [found[k] for k in sorted(found)]
 
 
+def region_warnings(now):
+    """Avisos IPMA (≥ Amarelo) de todos os distritos do continente, para o mapa."""
+    raw = get_json(IPMA)
+    if not isinstance(raw, list):
+        raise ValueError("Formato inesperado dos avisos IPMA")
+    out = []
+    for row in raw:
+        severity = row.get("awarenessLevelID")
+        if severity not in OFFICIAL or not row.get("awarenessTypeName") or not row.get("idAreaAviso"):
+            continue
+        try:
+            start, end = dt(row["startTime"]), dt(row["endTime"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if end > now and end > start:
+            out.append({"area": row["idAreaAviso"], "level": OFFICIAL[severity], "phenomenon": row["awarenessTypeName"],
+                        "start": start.isoformat(), "end": end.isoformat(), "description": row.get("text") or ""})
+    return sorted(out, key=lambda w: (w["area"], w["start"], w["phenomenon"]))
+
+
 def warning_key(a):
     return (a["phenomenon"], a["level"], a["start"], a["end"], a["description"])
 
@@ -213,12 +233,18 @@ def run(previous, now=None, tracks=True, force_storm=False):
     issues, rows, loaded = {}, [], {}
     with ThreadPoolExecutor(max_workers=6) as pool:
         ipma = pool.submit(warnings, now)
+        region = pool.submit(region_warnings, now)
         pending = {name: pool.submit(load_model, name) for name in active}
         try:
             official = ipma.result()
         except Exception as error:
             official = None
             issues["IPMA"] = str(error)
+        try:
+            region_list = region.result()
+        except Exception as error:
+            region_list = None
+            issues["IPMA (mapa)"] = str(error)
         for name, future in pending.items():
             try:
                 data = future.result()
@@ -265,7 +291,7 @@ def run(previous, now=None, tracks=True, force_storm=False):
               "extendedRows": [r for r in rows if r["window"] == "+72 a +168 h"]
                               if extended else previous.get("extendedRows", []),
               "extendedIssues": issues if extended else previous.get("extendedIssues", {}),
-              "storm": storm_report, "observed": observed}
+              "storm": storm_report, "observed": observed, "region_warnings": region_list}
     try:
         report["meteogram"] = meteogram.build(loaded, SOURCES, now, N_EXPECTED)
     except Exception as error:

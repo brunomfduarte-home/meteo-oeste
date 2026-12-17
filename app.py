@@ -10,6 +10,7 @@ import pydeck as pdk
 
 from smpc_meteo import CRITERIOS, ICONS, LEVELS, LIMITS, dt, get_json, local, run
 from storm import NO_STORM, OBIDOS
+import mapa
 import official as official_mod
 import params
 import ui
@@ -327,12 +328,18 @@ def panel():
             st.info("Dados insuficientes para esta janela.")
 
 
-    t_meteo, t_traj, t_obs, t_hist, t_ep, public, events, tech = st.tabs(
-        ["📈 Meteogramas", "🌀 Trajetórias", "📡 Observado e radar", "📚 Eventos passados",
+    t_map, t_meteo, t_traj, t_obs, t_hist, t_ep, public, events, tech = st.tabs(
+        ["🗺️ Mapa · observações e avisos", "📈 Meteogramas", "🌀 Trajetórias", "📡 Observado e radar", "📚 Eventos passados",
          "🗂️ Histórico de episódios", "🏠 Comunicado à população", "🎪 Eventos ao ar livre", "⚙️ Detalhe técnico"])
     with t_ep:
         repo, token = setting("SMPC_REPO") or DEFAULT_REPO, setting("SMPC_GITHUB_TOKEN")
         ui.episodes(lambda path: read_archive(repo, token, path))
+    with t_map:
+        try:
+            mapa.show(report)
+        except Exception as error:  # o mapa não pode parar o painel
+            st.warning(f"Mapa indisponível ({type(error).__name__}). Consulte os avisos no IPMA.")
+            st.link_button("Avisos IPMA", WARN_URL)
     with t_meteo:
         ui.meteograms(report)
     with t_traj:

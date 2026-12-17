@@ -29,7 +29,7 @@ LAT, LON = 39.36, -9.16
 SEA_LAT, SEA_LON = 39.42, -9.30  # ao largo da Foz do Arelho (o modelo de ondas não tem valores em terra)
 # (unidade, Amarelo, Laranja, Vermelho) dos parâmetros com critério IPMA; definição completa em params.py
 LIMITS = {k: (m["unit"], *m["thr"]) for k, m in params.METRICS.items() if m.get("thr")}
-LEVELS = ["Sem sinal", "Amarelo", "Laranja", "Vermelho"]
+LEVELS = ["Sem aviso meteorológico IPMA", "Amarelo", "Laranja", "Vermelho"]
 OFFICIAL = {"yellow": "Amarelo", "orange": "Laranja", "red": "Vermelho"}
 ICONS = {"Amarelo": "🟡", "Laranja": "🟠", "Vermelho": "🔴"}
 SOURCES = {

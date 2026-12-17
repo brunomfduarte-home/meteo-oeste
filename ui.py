@@ -16,7 +16,7 @@ from smpc_meteo import ICONS, LEVELS, LISBON, dt, local
 
 COLORS = {0: "#2e9d5b", 1: "#f2c200", 2: "#f07f13", 3: "#d7263d"}
 SOFT = {0: "rgba(46,157,91,.12)", 1: "rgba(242,194,0,.16)", 2: "rgba(240,127,19,.18)", 3: "rgba(215,38,61,.18)"}
-NAMES = {0: "Sem risco relevante", 1: "Amarelo", 2: "Laranja", 3: "Vermelho"}
+NAMES = {0: "Sem aviso meteorológico IPMA", 1: "Amarelo", 2: "Laranja", 3: "Vermelho"}
 LIKELY, WORST, OBS, BAND = "#1e8e3e", "#d7263d", "#212121", "#7fa7d6"
 # modelos em cores que não se confundem com o verde (provável) nem com o vermelho (gravoso)
 MODEL_COLORS = {"ECMWF": "#1f6fd1", "GFS": "#8e44ad", "ICON": "#a0522d", "Météo-France": "#0097a7",
@@ -166,7 +166,7 @@ def _card(item):
     if item.get("verification"):
         body += f"<div class='small' style='margin-top:2px'>🔎 {item['verification']['text']}</div>"
     crit = item.get("criterion") or (params.METRICS.get(item["metric"]) or {}).get("crit", "")
-    badge = (f"<span class='badge' style='--c:{COLORS[lv]}'>{NAMES[lv] if lv else 'Sem risco'}</span>"
+    badge = (f"<span class='badge' style='--c:{COLORS[lv]}'>{NAMES[lv]}</span>"
              if has_levels else "<span class='badge' style='--c:#ccc'>informativo</span>")
     return (f"<div class='card' style='--c:{COLORS[lv] if has_levels else '#9e9e9e'};"
             f"--bg:{SOFT[lv] if lv else 'transparent'}'><h4>{_label(item)} {badge}</h4>"
@@ -204,7 +204,7 @@ def summary_table(report):
         rows.append({
             "Parâmetro": _label(i),
             "Nível 72 h": (f"{ICONS.get(LEVELS[i['level']], '🟢')} {LEVELS[i['level']]}" if i["level"] else
-                           "🟢 Sem sinal") if has else "ℹ️ informativo",
+                           "🟢 " + NAMES[0]) if has else "ℹ️ informativo",
             "🟢 Mais provável": _fmt(i, i["likely"]["value"]) if i.get("likely") else "—",
             "🔴 Mais gravoso": _fmt(i, i["worst"]["value"]) if i.get("worst") else "—",
             "Prob. ≥ Amarelo": f"{p1:.0%}" if p1 is not None else "—",
@@ -521,7 +521,7 @@ def episodes(read):
     except Exception:
         st.warning("Não foi possível ler este episódio.")
         return
-    lv = LEVELS.index(summary["max_level"])
+    lv = LEVELS.index(summary["max_level"]) if summary.get("max_level") in LEVELS else 0  # arquivos antigos: «Sem sinal»
     html(f"<div class='hero' style='--c:{COLORS[lv]};--bg:{SOFT[lv]}'><h2>{summary['title']}</h2>"
          f"<p>{local(summary['start'])} → {local(summary['end'])} · {summary['records']} análises"
          f"{' · em curso' if summary.get('open') else ''}</p></div>")

@@ -27,7 +27,9 @@ NAME = {0: "Sem aviso meteorológico IPMA", 1: "Amarelo", 2: "Laranja", 3: "Verm
 ICON = {1: "🟡", 2: "🟠", 3: "🔴"}
 NEAR = ["LRA", "LSB", "STM", "CBR"]
 BASEMAP = "https://tiles.openfreemap.org/styles/liberty"  # OpenFreeMap (OpenStreetMap), sem chave nem limites
-OPACITY_WARN, OPACITY_NONE = 64, 22  # transparência dos avisos sobre o mapa base (0–255): ~25 % e ~9 %
+# opacidade dos avisos sobre o mapa base (0–255): em terra transparente; no mar opaca, como no mapa do IPMA
+OPACITY_LAND, OPACITY_NONE = 100, 22  # ~40 % e ~9 %
+OPACITY_SEA = 255
 WINDOWS = {"Agora": 0, "Próximas 24 h": 24, "Próximas 72 h": 72}
 OFFICIAL = {"yellow": "Amarelo", "orange": "Laranja", "red": "Vermelho"}
 
@@ -198,7 +200,7 @@ def show(report):
         sea_ws = [w for w in ws if is_sea(w)]
         if p["tipo"] == "mar":
             lv = max((LEVEL_N[w["level"]] for w in sea_ws), default=0)
-            p.update(fill=FILL[lv][:3] + [OPACITY_WARN if lv else OPACITY_NONE], line=LINE[lv][:3] + [230 if lv else 110],
+            p.update(fill=FILL[lv][:3] + [OPACITY_SEA], line=LINE[lv][:3] + [255 if lv else 200],
                      level=lv,
                      tip=f"<b>Costa do distrito de {p['nome']}</b> · agitação marítima<br>{describe(sea_ws)}")
             f["tip"] = p["tip"]
@@ -207,8 +209,8 @@ def show(report):
         lv = max((LEVEL_N[w["level"]] for w in land_ws), default=0)
         if p["tipo"] == "distrito":
             # máscara ligeira na cor do aviso (verde sem aviso) e contorno na mesma cor: o mapa base vê-se por baixo
-            p.update(fill=FILL[lv][:3] + [OPACITY_WARN if lv else OPACITY_NONE],
-                     line=LINE[lv][:3] + [230] if lv else [79, 154, 58, 170],
+            p.update(fill=FILL[lv][:3] + [OPACITY_LAND if lv else OPACITY_NONE],
+                     line=LINE[lv][:3] + [255] if lv else [79, 154, 58, 170],
                      level=lv, tip=f"<b>Distrito de {p['nome']}</b><br>{describe(ws)}")
             f["tip"] = p["tip"]  # também no topo do objeto: o tooltip lê "{tip}"
             districts.append(f)
@@ -227,7 +229,8 @@ def show(report):
                          get_line_color="properties.line", line_width_min_pixels=px)
     warned = [f for f in districts if f["properties"]["level"]]
     layers = [
-        geo_layer(seas, 1),
+        geo_layer([f for f in seas if not f["properties"]["level"]], 1),
+        geo_layer([f for f in seas if f["properties"]["level"]], 3),
         geo_layer([f for f in councils if not f["properties"].get("obidos")], 1),
         geo_layer([f for f in districts if f not in warned], 1.2),
         geo_layer(warned, 3),
@@ -261,9 +264,9 @@ def show(report):
     elif field:
         chips = f"<span class='chip'>cor: valor de {label.lower()} (mais escuro/quente = mais alto)</span>"
     if show_warn:
-        chips += ("<span class='chip'><b>Avisos IPMA</b> · máscara no distrito (terra) e faixa costeira (agitação marítima): "
+        chips += ("<span class='chip'><b>Avisos IPMA</b> · terra: cor transparente no distrito · mar: faixa costeira opaca (agitação marítima): "
                   + " · ".join(f"<span style='display:inline-block;width:14px;height:11px;margin:0 3px -1px 6px;"
-                               f"background:rgba{tuple(FILL[k][:3]) + (0.35,)};border:2px solid rgb{tuple(LINE[k][:3])}'>"
+                               f"background:rgba{tuple(FILL[k][:3]) + (0.5,)};border:2px solid rgb{tuple(LINE[k][:3])}'>"
                                f"</span>{NAME[k]}" for k in (3, 2, 1, 0)) + "</span>")
     st.markdown(chips + "<span class='chip'>🔵 concelho de Óbidos</span>", unsafe_allow_html=True)
     st.caption((f"Observações IPMA de {local(latest.isoformat())} (publicadas com cerca de 1 h de atraso) · "

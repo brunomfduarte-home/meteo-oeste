@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-17T01:30:52.615290+00:00",
-  "records": 333,
+  "end": "2026-12-17T01:45:39.633725+00:00",
+  "records": 334,
   "max_level": "Laranja",
   "title": "Agitação Marítima, Chuva 1h, Rajada · máximo Laranja",
   "metrics": {
@@ -67,9 +67,9 @@
       "t": "2026-12-16T17:00:00+00:00"
     },
     "rain_24h": {
-      "value": 23.5,
-      "station": "Santa Cruz (Aeródromo)",
-      "t": "2026-12-16T23:00:00+00:00"
+      "value": 23.9,
+      "station": "Alcobaça",
+      "t": "2026-12-17T01:00:00+00:00"
     }
   },
   "verification": [

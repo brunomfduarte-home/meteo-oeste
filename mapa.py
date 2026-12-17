@@ -27,6 +27,7 @@ NAME = {0: "Sem aviso meteorológico IPMA", 1: "Amarelo", 2: "Laranja", 3: "Verm
 ICON = {1: "🟡", 2: "🟠", 3: "🔴"}
 NEAR = ["LRA", "LSB", "STM", "CBR"]
 BASEMAP = "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json"  # CARTO Voyager: estradas, localidades
+OPACITY_WARN, OPACITY_NONE = 64, 22  # transparência dos avisos sobre o mapa base (0–255): ~25 % e ~9 %
 WINDOWS = {"Agora": 0, "Próximas 24 h": 24, "Próximas 72 h": 72}
 OFFICIAL = {"yellow": "Amarelo", "orange": "Laranja", "red": "Vermelho"}
 
@@ -197,7 +198,8 @@ def show(report):
         sea_ws = [w for w in ws if is_sea(w)]
         if p["tipo"] == "mar":
             lv = max((LEVEL_N[w["level"]] for w in sea_ws), default=0)
-            p.update(fill=FILL[lv][:3] + [140 if lv else 55], line=LINE[lv][:3] + [255 if lv else 120], level=lv,
+            p.update(fill=FILL[lv][:3] + [OPACITY_WARN if lv else OPACITY_NONE], line=LINE[lv][:3] + [230 if lv else 110],
+                     level=lv,
                      tip=f"<b>Costa do distrito de {p['nome']}</b> · agitação marítima<br>{describe(sea_ws)}")
             f["tip"] = p["tip"]
             seas.append(f)
@@ -205,7 +207,8 @@ def show(report):
         lv = max((LEVEL_N[w["level"]] for w in land_ws), default=0)
         if p["tipo"] == "distrito":
             # máscara ligeira na cor do aviso (verde sem aviso) e contorno na mesma cor: o mapa base vê-se por baixo
-            p.update(fill=FILL[lv][:3] + [55 if lv else 28], line=LINE[lv][:3] + [255] if lv else [79, 154, 58, 200],
+            p.update(fill=FILL[lv][:3] + [OPACITY_WARN if lv else OPACITY_NONE],
+                     line=LINE[lv][:3] + [230] if lv else [79, 154, 58, 170],
                      level=lv, tip=f"<b>Distrito de {p['nome']}</b><br>{describe(ws)}")
             f["tip"] = p["tip"]  # também no topo do objeto: o tooltip lê "{tip}"
             districts.append(f)

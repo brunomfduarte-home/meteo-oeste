@@ -229,8 +229,8 @@ def show(report):
                          get_line_color="properties.line", line_width_min_pixels=px)
     warned = [f for f in districts if f["properties"]["level"]]
     layers = [
-        geo_layer([f for f in seas if not f["properties"]["level"]], 1),
-        geo_layer([f for f in seas if f["properties"]["level"]], 3),
+        geo_layer([f for f in seas if not f["properties"]["level"]], 0.5),
+        geo_layer([f for f in seas if f["properties"]["level"]], 1),
         geo_layer([f for f in councils if not f["properties"].get("obidos")], 1),
         geo_layer([f for f in districts if f not in warned], 1.2),
         geo_layer(warned, 3),

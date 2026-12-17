@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-17T10:30:58.974103+00:00",
-  "records": 371,
+  "end": "2026-12-17T10:45:34.629927+00:00",
+  "records": 372,
   "max_level": "Vermelho",
   "title": "Agitação Marítima, Chuva 1h, Rajada · máximo Vermelho",
   "metrics": {
@@ -73,9 +73,9 @@
       "t": "2026-12-16T17:00:00+00:00"
     },
     "rain_24h": {
-      "value": 25.2,
+      "value": 25.3,
       "station": "Alcobaça",
-      "t": "2026-12-17T08:00:00+00:00"
+      "t": "2026-12-17T10:00:00+00:00"
     }
   },
   "verification": [

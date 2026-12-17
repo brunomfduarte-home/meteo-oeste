@@ -1,5 +1,6 @@
 """Mapa das observações das estações IPMA e dos avisos em curso, com zoom para a região de Óbidos.
 
+- Radar Windy (última hora e próxima hora) logo abaixo do mapa.
 - Estações IPMA até 75 km com os valores observados (parâmetro à escolha) escritos no mapa.
 - Distritos coloridos pelo nível mais alto de aviso IPMA no período escolhido (agora, 24 h, 72 h).
 - Concelhos do Oeste a cinzento e o concelho de Óbidos em destaque.
@@ -29,37 +30,30 @@ WINDOWS = {"Agora": 0, "Próximas 24 h": 24, "Próximas 72 h": 72}
 OFFICIAL = {"yellow": "Amarelo", "orange": "Laranja", "red": "Vermelho"}
 
 
-RAINVIEWER = "https://api.rainviewer.com/public/weather-maps.json"
-RADAR_ZOOM = 7               # zoom máximo da API gratuita da RainViewer
-RADAR_BOX = (-10.6, 38.3, -7.4, 40.5)  # região de Óbidos (oeste, sul, este, norte)
+WINDY = ("https://embed.windy.com/embed2.html?lat=39.36&lon=-9.16&detailLat=39.36&detailLon=-9.16&zoom={zoom}"
+         "&level=surface&overlay=radar&product=radar&menu=&message=true&marker=true&calendar=now&pressure=&type=map"
+         "&location=coordinates&detail=&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1")
+WINDY_FULL = "https://www.windy.com/-Radar-radar?radar,39.36,-9.16,9"
 
 
-@st.cache_data(ttl=300, show_spinner=False)
-def _radar_frames(stamp):
-    """Imagens de radar observado das últimas 2 h (de 10 em 10 min), RainViewer."""
-    data = get_json(RAINVIEWER)
-    host = data["host"]
-    return [(f["time"], host + f["path"]) for f in (data.get("radar") or {}).get("past", [])]
+def radar():
+    """Radar (Windy): última hora observada e próxima hora prevista (nowcast), com descargas elétricas."""
+    st.markdown("#### 🌧️ Radar meteorológico · última hora e próxima hora (nowcast)")
+    zoom = st.select_slider("Zoom do radar", ["Península", "Região Oeste", "Óbidos"], value="Região Oeste",
+                            key="radar_zoom")
+    url = WINDY.format(zoom={"Península": 6, "Região Oeste": 8, "Óbidos": 10}[zoom])
+    if hasattr(st, "iframe"):
+        st.iframe(url, height=520)
+    else:
+        import streamlit.components.v1 as components
+        components.iframe(url, height=520)
+    c1, c2 = st.columns(2)
+    c1.link_button("Abrir radar no Windy (ecrã inteiro)", WINDY_FULL)
+    c2.link_button("Radar oficial IPMA", "https://www.ipma.pt/pt/otempo/obs.remote/")
+    st.caption("Radar Windy: use a barra de tempo («Há 1h» / «Próxima(s) 1h») para ver a precipitação observada e a "
+               "prevista para a próxima hora; escala em dBZ (mais quente = mais intenso). Fonte oficial: radar do IPMA.")
 
 
-def _tile(lon, lat, z):
-    n = 2 ** z
-    return int((lon + 180) / 360 * n), int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)
-
-
-def _tile_bounds(x, y, z):
-    n = 2 ** z
-    lat = lambda yy: math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * yy / n))))
-    return [x / n * 360 - 180, lat(y + 1), (x + 1) / n * 360 - 180, lat(y)]
-
-
-def radar_layers(path, opacity=0.65):
-    """Mosaicos de radar (zoom 7) que cobrem a região, como imagens com limites exatos."""
-    x0, y0 = _tile(RADAR_BOX[0], RADAR_BOX[3], RADAR_ZOOM)
-    x1, y1 = _tile(RADAR_BOX[2], RADAR_BOX[1], RADAR_ZOOM)
-    return [pdk.Layer("BitmapLayer", None, image=f"'{path}/512/{RADAR_ZOOM}/{x}/{y}/2/1_0.png'",
-                      bounds=_tile_bounds(x, y, RADAR_ZOOM), opacity=opacity)
-            for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
 
 
 @st.cache_data(show_spinner=False)
@@ -177,24 +171,6 @@ def show(report):
     with c3:
         chosen = st.multiselect("Fenómenos", phenomena, default=phenomena, key="map_phen",
                                 placeholder="Todos os fenómenos", disabled=not show_warn)
-    r1, r2 = st.columns([1, 3.4])
-    with r1:
-        show_radar = st.toggle("Radar (últimas 2 h)", value=True, key="map_radar")
-    frames, frame = [], None
-    if show_radar:
-        try:
-            frames = _radar_frames(datetime.now(timezone.utc).strftime("%Y%m%d%H%M")[:-1])
-        except Exception:
-            frames = []
-        with r2:
-            if frames:
-                labels = {datetime.fromtimestamp(t, timezone.utc).isoformat(): path for t, path in frames}
-                pick_t = st.select_slider("Imagem de radar (mova para ver a deslocação da precipitação)",
-                                          list(labels), value=list(labels)[-1], key="map_radar_t",
-                                          format_func=lambda x: local(x).rsplit(" ", 1)[0][-5:])
-                frame = (pick_t, labels[pick_t])
-            else:
-                st.caption("Radar indisponível de momento: use o radar do IPMA no separador «Observado e radar».")
     hours = WINDOWS.get(period or "Agora", 0)
     now = datetime.now(timezone.utc)
     until = now + timedelta(hours=hours)
@@ -215,7 +191,9 @@ def show(report):
         warn_txt = ("<br>".join(lines) or NAME[0]) if show_warn else ""
         if p["tipo"] == "distrito":
             # só o contorno, na cor do aviso mais alto: o interior fica livre para o radar e as estações
-            p.update(fill=[0, 0, 0, 0], line=LINE[lv] if show_warn and lv else [120, 120, 120, 150], level=lv,
+            # contorno na cor do aviso e interior pintado da mesma cor, transparente (radar e estações visíveis)
+            p.update(fill=FILL[lv][:3] + [70] if show_warn and lv else [0, 0, 0, 0],
+                     line=LINE[lv] if show_warn and lv else [120, 120, 120, 150], level=lv,
                      label="\n".join([p["nome"]] + [f"{w['level']} · {w['phenomenon']}" for w in ws]) if lv else "",
                      tip=f"<b>Distrito de {p['nome']}</b><br>{warn_txt}")
             f["tip"] = p["tip"]  # também no topo do objeto: o tooltip lê "{tip}"
@@ -233,18 +211,11 @@ def show(report):
                          stroked=True, filled=True, get_fill_color="properties.fill",
                          get_line_color="properties.line", line_width_min_pixels=px)
     warned = [f for f in districts if show_warn and f["properties"]["level"]]
-    labels = [{"lon": f["properties"]["lab"][0], "lat": f["properties"]["lab"][1], "text": f["properties"]["label"],
-               "color": LINE[f["properties"]["level"]][:3] + [255], "tip": f["tip"]} for f in warned]
     layers = [
         geo_layer([f for f in councils if not f["properties"].get("obidos")], 1),
-        *(radar_layers(frame[1]) if frame else []),
         geo_layer([f for f in districts if f not in warned], 1.2),
         geo_layer(warned, 4.5),
         geo_layer([f for f in councils if f["properties"].get("obidos")], 4),
-        pdk.Layer("TextLayer", labels, get_position=["lon", "lat"], get_text="text", get_size=14,
-                  get_color="color", background=True, get_background_color=[255, 255, 255, 225],
-                  background_padding=[5, 3], character_set="'auto'",
-                  font_family="'Helvetica Neue, Arial, sans-serif'", font_weight=700, pickable=True),
         pdk.Layer("ScatterplotLayer", pts, get_position=["lon", "lat"], get_fill_color="color", get_radius=1,
                   radius_min_pixels=9, radius_max_pixels=9, stroked=True, get_line_color=[255, 255, 255], line_width_min_pixels=2,
                   pickable=True),
@@ -274,20 +245,17 @@ def show(report):
     elif field:
         chips = f"<span class='chip'>cor: valor de {label.lower()} (mais escuro/quente = mais alto)</span>"
     if show_warn:
-        chips += "".join(f"<span class='chip' style='border:3px solid rgb{tuple(LINE[k][:3])}'>contorno do distrito: "
-                         f"aviso {NAME[k]}</span>" for k in (3, 2, 1))
+        chips += ("<span class='chip'><b>Aviso IPMA por distrito</b> (contorno e cor transparente): "
+                  + " · ".join(f"<span style='display:inline-block;width:14px;height:11px;margin:0 3px -1px 6px;"
+                               f"background:rgba{tuple(FILL[k][:3]) + (0.35,)};border:2px solid rgb{tuple(LINE[k][:3])}'>"
+                               f"</span>{NAME[k]}" for k in (3, 2, 1)) + "</span>")
     st.markdown(chips + "<span class='chip'>🔵 concelho de Óbidos</span>", unsafe_allow_html=True)
     st.caption((f"Observações IPMA de {local(latest.isoformat())} (publicadas com cerca de 1 h de atraso) · "
                 if latest else "") + f"{len(pts)} estações até 75 km de Óbidos · toque numa estação para ver todos os "
                "valores · zoom com a roda do rato ou dois dedos."
                + (f" Avisos: {source}, nível mais alto por distrito no período escolhido." if show_warn and source else "")
                + " Limites: CAOP (Direção-Geral do Território).")
-    if frame:
-        st.caption(f"Radar: imagem de {local(frame[0])} (radar observado, precipitação a azul: mais intenso = mais escuro). "
-                   "A RainViewer deixou de disponibilizar gratuitamente o nowcast (radar previsto) em 2026: o mapa mostra "
-                   "as últimas 2 h observadas, de 10 em 10 min, para ver a deslocação da precipitação. "
-                   "Weather data by [RainViewer](https://www.rainviewer.com). Fonte oficial: "
-                   "[radar IPMA](https://www.ipma.pt/pt/otempo/obs.remote/).")
+    radar()
 
     st.markdown("**Valores observados nas estações IPMA**")
     rows = [{"Estação": f"{s['name']} ({s['km']} km)", "Hora": local(s["t"]),

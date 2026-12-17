@@ -22,7 +22,7 @@ Nos gráficos: **verde = mais provável**, **vermelho tracejado = mais gravoso**
 
 ## Mapa · observações e avisos
 
-`mapa.py` (primeiro separador do painel): mapa com zoom para a região de Óbidos com as **estações IPMA até 75 km e os valores observados** escritos em cada uma (resumo de vento médio, chuva em 1 h e temperatura, ou um parâmetro à escolha: vento, chuva 1/6/24 h, temperatura e mínima/máxima de 24 h, humidade, pressão). Na chuva e na temperatura máxima, a cor do ponto segue os limiares IPMA. Os distritos com aviso IPMA (agora, 24 h ou 72 h) têm só o contorno na cor do aviso, com a etiqueta do aviso; o concelho de Óbidos está em destaque. Camada de radar observado das últimas 2 h (RainViewer, de 10 em 10 min, com seletor de imagem); a RainViewer deixou de disponibilizar gratuitamente o radar previsto (nowcast) em 2026. Limites administrativos: CAOP (Direção-Geral do Território), simplificados em `data/regiao.geojson`.
+`mapa.py` (primeiro separador do painel): mapa com zoom para a região de Óbidos com as **estações IPMA até 75 km e os valores observados** escritos em cada uma (resumo de vento médio, chuva em 1 h e temperatura, ou um parâmetro à escolha: vento, chuva 1/6/24 h, temperatura e mínima/máxima de 24 h, humidade, pressão). Na chuva e na temperatura máxima, a cor do ponto segue os limiares IPMA. Os distritos com aviso IPMA (agora, 24 h ou 72 h) têm o contorno na cor do aviso e o interior pintado da mesma cor, transparente; o concelho de Óbidos está em destaque. Por baixo do mapa, o radar Windy (última hora observada e próxima hora prevista), com ligação ao radar oficial do IPMA. Limites administrativos: CAOP (Direção-Geral do Território), simplificados em `data/regiao.geojson`.
 
 ## Nowcast: as previsões estão a verificar-se?
 

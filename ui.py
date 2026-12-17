@@ -137,14 +137,15 @@ def _card(item):
     if not bars and has_levels:
         bars = "<div class='small'>Sem ensembles para este parâmetro: avaliação pelos modelos determinísticos.</div>"
     lk, wr = item.get("likely"), item.get("worst")
+    show_lv = has_levels and item.get("unit") != "nível"  # na trovoada o valor já é o nível
     body = ""
     if lk:
         body += (f"<div class='kv'><span class='likely'>🟢 Mais provável</span><b class='likely'>{_fmt(item, lk['value'])}"
-                 + (f" · {LEVELS[lk['level']]}" if has_levels else "") + "</b></div>"
+                 + (f" · {LEVELS[lk['level']]}" if show_lv else "") + "</b></div>"
                  + (f"<div class='small'>pico ~{local(lk['t'])}</div>" if lk.get("t") and lk["value"] else ""))
     if wr:
         body += (f"<div class='kv'><span class='worst'>🔴 Mais gravoso</span><b class='worst'>{_fmt(item, wr['value'])}"
-                 + (f" · {LEVELS[wr['level']]}" if has_levels else "") + f"</b></div><div class='small'>{wr['source']}</div>")
+                 + (f" · {LEVELS[wr['level']]}" if show_lv else "") + f"</b></div><div class='small'>{wr['source']}</div>")
     if has_levels:
         a = item["agreement"]
         tgt = LEVELS[a["target"]]

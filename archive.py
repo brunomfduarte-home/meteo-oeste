@@ -17,7 +17,7 @@ from pathlib import Path
 
 CLOSE_AFTER = timedelta(hours=12)
 METEOGRAM_EVERY = timedelta(hours=3)
-LEVELS = ["Sem sinal", "Amarelo", "Laranja", "Vermelho"]
+LEVELS = ["Sem aviso meteorológico IPMA", "Amarelo", "Laranja", "Vermelho"]
 
 
 def dt(v):

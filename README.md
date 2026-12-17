@@ -20,9 +20,13 @@ Definidos em `params.py`, com os critérios do IPMA para o distrito de Leiria:
 
 Nos gráficos: **verde = mais provável**, **vermelho tracejado = mais gravoso**, faixa azul = 80 % dos membros dos ensembles, preto = observado (nowcast), pontilhado = modelos determinísticos.
 
+## Mapa · observações e avisos
+
+`mapa.py` (primeiro separador do painel): mapa com zoom para a região de Óbidos com as **estações IPMA até 75 km e os valores observados** escritos em cada uma (resumo de vento médio, chuva em 1 h e temperatura, ou um parâmetro à escolha: vento, chuva 1/6/24 h, temperatura e mínima/máxima de 24 h, humidade, pressão). Na chuva e na temperatura máxima, a cor do ponto segue os limiares IPMA. Mapa base OpenFreeMap Liberty (OpenStreetMap, sem chave) com uma máscara ligeira por distrito na cor do aviso IPMA em terra (verde sem aviso) e, para a agitação marítima, uma faixa opaca e discreta de 4 km no mar ao longo da costa de cada distrito com a cor do aviso (sem os estuários do Tejo e do Sado), como no mapa do IPMA (agora, 24 h ou 72 h). O concelho de Óbidos está em destaque. Por baixo do mapa, o radar Windy (última hora observada e próxima hora prevista), com ligação ao radar oficial do IPMA. Limites administrativos: CAOP (Direção-Geral do Território), simplificados em `data/regiao.geojson`.
+
 ## Nowcast: as previsões estão a verificar-se?
 
-`nowcast.py` compara, nas últimas 6 h, o observado na estação IPMA de referência com o previsto para as mesmas horas (mediana dos ensembles e cada modelo): vento médio, precipitação e temperatura. O painel mostra um **quadro-resumo** com, por parâmetro, o nível a 72 h, o mais provável, o mais gravoso, a probabilidade, o observado agora e o estado da verificação («a verificar-se», «acima» ou «abaixo do previsto»). Rajadas, visibilidade, descargas elétricas e ondas não têm observação na API aberta do IPMA: o painel liga às descargas elétricas do IPMA, ao Blitzortung e às boias MONICAN do Instituto Hidrográfico.
+`nowcast.py` compara, nas últimas 6 h, o observado nas estações IPMA mais próximas do litoral (Cabo Carvoeiro, Santa Cruz) e do interior (Rio Maior, Alcobaça) com o previsto **para o local de cada estação** por ECMWF, GFS e ICON: vento médio, precipitação e temperatura. Comparar com a previsão do ponto de Óbidos misturaria diferenças entre litoral e interior. O painel mostra um **quadro-resumo** com, por parâmetro, o nível a 72 h, o mais provável, o mais gravoso, a probabilidade, o observado agora e o estado da verificação («a verificar-se», «acima» ou «abaixo do previsto»). Rajadas, visibilidade, descargas elétricas e ondas não têm observação na API aberta do IPMA: o painel liga às descargas elétricas do IPMA, ao Blitzortung e às boias MONICAN do Instituto Hidrográfico.
 
 - `smpc_meteo.py`: recolhe os avisos do IPMA (Leiria) e os modelos GFS, ECMWF, NOAA GEFS e ECMWF ENS através do Open-Meteo, e guarda `snapshot.json` no ramo `meteo-data`.
 - `storm.py`: quando há sinal de vento forte ou um aviso IPMA de vento ou agitação marítima, segue o centro da depressão (ECMWF, GFS, ICON e os dois ensembles) e agrupa os membros em cenários de trajetória. Recalcula no máximo de 6 em 6 h, com pedidos sequenciais numa grelha de 3°.
@@ -34,6 +38,8 @@ Nos gráficos: **verde = mais provável**, **vermelho tracejado = mais gravoso**
 - `app.py`: lê o snapshot. Se a tarefa agendada estiver atrasada mais de 95 min, recalcula no painel (sem trajetórias). Sem análise válida até 6 h, mostra **SEM DADOS** com ligação ao IPMA.
 
 ## Canal público (Telegram e/ou ntfy)
+
+A mensagem que os canais publicam (PT + EN) aparece também nos separadores «Comunicado à população» e «Eventos ao ar livre», para copiar ou descarregar.
 
 `official.py` reúne os avisos do IPMA para Leiria (todos os fenómenos) e envia-os numa mensagem em português e inglês, com uma medida de autoproteção por fenómeno e a ligação «Acompanhe os avisos meteorológicos». Regra contra repetição: os avisos do mesmo fenómeno e nível que se sobrepõem são agrupados, e ajustes de horas, prolongamentos e reemissões no mesmo período ou dia não voltam a ser notificados. Um agravamento é sempre notificado. Os técnicos recebem também, no ntfy interno, os avisos IPMA (Amarelo, Laranja e Vermelho) de agitação, calor, frio, trovoada, nevoeiro e neve, sem repetição.
 

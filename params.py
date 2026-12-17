@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 H = timedelta(hours=1)
 LISBON = ZoneInfo("Europe/Lisbon")
-LEVELS = ["Sem sinal", "Amarelo", "Laranja", "Vermelho"]
+LEVELS = ["Sem aviso meteorológico IPMA", "Amarelo", "Laranja", "Vermelho"]
 CAPE_MIN = 400      # J/kg: ambiente favorável a convecção (indicativo)
 FOG_VIS = 1000      # m: definição de nevoeiro
 
@@ -111,7 +111,7 @@ def fmt(key, v):
         return "—"
     unit = METRICS[key]["unit"]
     if unit == "nível":
-        return LEVELS[int(v)] if v else "sem sinal"
+        return LEVELS[int(v)] if v else "sem trovoada prevista"
     return f"{v:g} {unit}"
 
 

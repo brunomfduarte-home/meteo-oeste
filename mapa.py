@@ -25,7 +25,8 @@ FILL = {0: [46, 157, 91, 25], 1: [242, 194, 0, 150], 2: [240, 127, 19, 170], 3: 
 LINE = {0: [120, 120, 120, 160], 1: [200, 150, 0, 255], 2: [200, 95, 0, 255], 3: [170, 20, 40, 255]}
 NAME = {0: "Sem aviso meteorológico IPMA", 1: "Amarelo", 2: "Laranja", 3: "Vermelho"}
 ICON = {1: "🟡", 2: "🟠", 3: "🔴"}
-NEAR = ["LRA", "LSB", "STM", "CBR"]  # distritos da região de Óbidos, por ordem
+NEAR = ["LRA", "LSB", "STM", "CBR"]
+BASEMAP = "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json"  # CARTO Voyager: estradas, localidades
 WINDOWS = {"Agora": 0, "Próximas 24 h": 24, "Próximas 72 h": 72}
 OFFICIAL = {"yellow": "Amarelo", "orange": "Laranja", "red": "Vermelho"}
 
@@ -181,40 +182,52 @@ def show(report):
         by_area.setdefault(w["area"], []).append(w)
 
     geo = copy.deepcopy(_geo())
-    districts, councils = [], []
+    districts, councils, seas = [], [], []
+    is_sea = lambda w: w["phenomenon"].strip().lower().startswith("agita")
+
+    def describe(ws):
+        return "<br>".join(f"{ICON[LEVEL_N[w['level']]]} {w['level']} · {w['phenomenon']} · "
+                           f"{local(w['start'])} → {local(w['end'])}" for w in ws) or NAME[0]
+
     for f in geo["features"]:
         p = f["properties"]
         ws = sorted(by_area.get(p["area"], []), key=lambda w: (-LEVEL_N[w["level"]], w["start"]))
-        lv = max((LEVEL_N[w["level"]] for w in ws), default=0)
-        lines = [f"{ICON[LEVEL_N[w['level']]]} {w['level']} · {w['phenomenon']} · {local(w['start'])} → {local(w['end'])}"
-                 for w in ws]
-        warn_txt = ("<br>".join(lines) or NAME[0]) if show_warn else ""
+        # em terra: todos os fenómenos menos a agitação marítima, que vai para a faixa no mar
+        land_ws = [w for w in ws if not is_sea(w)]
+        sea_ws = [w for w in ws if is_sea(w)]
+        if p["tipo"] == "mar":
+            lv = max((LEVEL_N[w["level"]] for w in sea_ws), default=0)
+            p.update(fill=FILL[lv][:3] + [140 if lv else 55], line=LINE[lv][:3] + [255 if lv else 120], level=lv,
+                     tip=f"<b>Costa do distrito de {p['nome']}</b> · agitação marítima<br>{describe(sea_ws)}")
+            f["tip"] = p["tip"]
+            seas.append(f)
+            continue
+        lv = max((LEVEL_N[w["level"]] for w in land_ws), default=0)
         if p["tipo"] == "distrito":
-            # só o contorno, na cor do aviso mais alto: o interior fica livre para o radar e as estações
-            # contorno na cor do aviso e interior pintado da mesma cor, transparente (radar e estações visíveis)
-            p.update(fill=FILL[lv][:3] + [70] if show_warn and lv else [0, 0, 0, 0],
-                     line=LINE[lv] if show_warn and lv else [120, 120, 120, 150], level=lv,
-                     label="\n".join([p["nome"]] + [f"{w['level']} · {w['phenomenon']}" for w in ws]) if lv else "",
-                     tip=f"<b>Distrito de {p['nome']}</b><br>{warn_txt}")
+            # máscara ligeira na cor do aviso (verde sem aviso) e contorno na mesma cor: o mapa base vê-se por baixo
+            p.update(fill=FILL[lv][:3] + [55 if lv else 28], line=LINE[lv][:3] + [255] if lv else [79, 154, 58, 200],
+                     level=lv, tip=f"<b>Distrito de {p['nome']}</b><br>{describe(ws)}")
             f["tip"] = p["tip"]  # também no topo do objeto: o tooltip lê "{tip}"
             districts.append(f)
         else:
-            p.update(fill=[30, 90, 200, 40] if p.get("obidos") else [0, 0, 0, 0],
-                     line=[20, 60, 160, 255] if p.get("obidos") else [90, 90, 90, 200],
-                     tip=f"<b>Concelho de {p['nome']}</b> (distrito de {p['distrito']})<br>{warn_txt}")
+            p.update(fill=[0, 0, 0, 0], line=[20, 60, 160, 255] if p.get("obidos") else [90, 90, 90, 170],
+                     tip=f"<b>Concelho de {p['nome']}</b> (distrito de {p['distrito']})<br>{describe(ws)}")
             f["tip"] = p["tip"]
             councils.append(f)
+    if not show_warn:
+        districts, seas = [], []
 
     pts, stations = _station_points(report, pick)
     def geo_layer(features, px):
         return pdk.Layer("GeoJsonLayer", {"type": "FeatureCollection", "features": features}, pickable=True,
                          stroked=True, filled=True, get_fill_color="properties.fill",
                          get_line_color="properties.line", line_width_min_pixels=px)
-    warned = [f for f in districts if show_warn and f["properties"]["level"]]
+    warned = [f for f in districts if f["properties"]["level"]]
     layers = [
+        geo_layer(seas, 1),
         geo_layer([f for f in councils if not f["properties"].get("obidos")], 1),
         geo_layer([f for f in districts if f not in warned], 1.2),
-        geo_layer(warned, 4.5),
+        geo_layer(warned, 3),
         geo_layer([f for f in councils if f["properties"].get("obidos")], 4),
         pdk.Layer("ScatterplotLayer", pts, get_position=["lon", "lat"], get_fill_color="color", get_radius=1,
                   radius_min_pixels=9, radius_max_pixels=9, stroked=True, get_line_color=[255, 255, 255], line_width_min_pixels=2,
@@ -233,7 +246,7 @@ def show(report):
                   font_weight=700, character_set="'auto'", font_family="'Helvetica Neue, Arial, sans-serif'"),
     ]
     st.pydeck_chart(pdk.Deck(
-        layers=layers, initial_view_state=pdk.ViewState(latitude=39.33, longitude=-9.12, zoom=8.4, min_zoom=5.5),
+        layers=layers, map_style=BASEMAP, initial_view_state=pdk.ViewState(latitude=39.33, longitude=-9.12, zoom=8.4, min_zoom=5.5),
         tooltip={"html": "{tip}", "style": {"fontSize": "13px", "maxWidth": "400px"}}), height=560)
     field, label, unit, thr, scale = OBS[pick]
     latest = max((dt(s["t"]) for s in stations if s.get("t")), default=None)
@@ -245,10 +258,10 @@ def show(report):
     elif field:
         chips = f"<span class='chip'>cor: valor de {label.lower()} (mais escuro/quente = mais alto)</span>"
     if show_warn:
-        chips += ("<span class='chip'><b>Aviso IPMA por distrito</b> (contorno e cor transparente): "
+        chips += ("<span class='chip'><b>Avisos IPMA</b> · máscara no distrito (terra) e faixa costeira (agitação marítima): "
                   + " · ".join(f"<span style='display:inline-block;width:14px;height:11px;margin:0 3px -1px 6px;"
                                f"background:rgba{tuple(FILL[k][:3]) + (0.35,)};border:2px solid rgb{tuple(LINE[k][:3])}'>"
-                               f"</span>{NAME[k]}" for k in (3, 2, 1)) + "</span>")
+                               f"</span>{NAME[k]}" for k in (3, 2, 1, 0)) + "</span>")
     st.markdown(chips + "<span class='chip'>🔵 concelho de Óbidos</span>", unsafe_allow_html=True)
     st.caption((f"Observações IPMA de {local(latest.isoformat())} (publicadas com cerca de 1 h de atraso) · "
                 if latest else "") + f"{len(pts)} estações até 75 km de Óbidos · toque numa estação para ver todos os "

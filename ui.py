@@ -1,4 +1,9 @@
-"""Componentes visuais do painel: resumo de risco, meteogramas, eventos passados e comunicados."""
+"""Componentes visuais do painel: resumo de risco, quadro previsto vs observado, meteogramas, eventos
+passados e histórico.
+
+Cores fixas em todos os gráficos: verde = cenário mais provável, vermelho = cenário mais gravoso,
+cinzento = observado; amarelo/laranja/vermelho nas linhas de limiar = níveis de aviso IPMA.
+"""
 from datetime import datetime, timedelta, timezone
 
 import altair as alt
@@ -6,13 +11,21 @@ import pandas as pd
 import streamlit as st
 
 import events
-from smpc_meteo import ICONS, LEVELS, LIMITS, LISBON, dt, local
+import params
+from smpc_meteo import ICONS, LEVELS, LISBON, dt, local
 
 COLORS = {0: "#2e9d5b", 1: "#f2c200", 2: "#f07f13", 3: "#d7263d"}
 SOFT = {0: "rgba(46,157,91,.12)", 1: "rgba(242,194,0,.16)", 2: "rgba(240,127,19,.18)", 3: "rgba(215,38,61,.18)"}
 NAMES = {0: "Sem risco relevante", 1: "Amarelo", 2: "Laranja", 3: "Vermelho"}
-MODEL_COLORS = {"ECMWF": "#1f6fd1", "GFS": "#c0392b", "ICON": "#16a085", "Météo-France": "#8e44ad"}
+LIKELY, WORST, OBS, BAND = "#1e8e3e", "#d7263d", "#212121", "#7fa7d6"
+# modelos em cores que não se confundem com o verde (provável) nem com o vermelho (gravoso)
+MODEL_COLORS = {"ECMWF": "#1f6fd1", "GFS": "#8e44ad", "ICON": "#a0522d", "Météo-France": "#0097a7",
+                "MF-Wave": "#0097a7", "ECMWF WAM": "#1f6fd1", "GFS-Wave": "#8e44ad"}
 WARN_URL = "https://www.ipma.pt/pt/otempo/prev-sam/"
+L_BAND = "Intervalo provável (80 % dos membros)"
+L_LIKELY = "Mais provável (mediana dos ensembles)"
+L_LIKELY_DET = "Mais provável (mediana dos modelos)"
+STATUS_ICON = {"a verificar-se": "✅", "acima do previsto": "🔺", "abaixo do previsto": "🔻"}
 
 CSS = """
 <style>
@@ -21,13 +34,15 @@ CSS = """
        background: var(--bg);}
 .hero h2 {margin: 0 0 4px 0; font-size: 1.45rem;}
 .hero p {margin: 2px 0; opacity: .9;}
-.card {border-radius: 12px; padding: 14px 16px; border: 1px solid rgba(128,128,128,.25);
+.card {border-radius: 12px; padding: 14px 16px; border: 1px solid rgba(128,128,128,.25); margin-bottom: 12px;
        border-top: 6px solid var(--c); background: var(--bg); height: 100%;}
-.card h4 {margin: 0 0 6px 0; font-size: 1.05rem;}
-.badge {display: inline-block; border-radius: 999px; padding: 2px 10px; font-weight: 600; font-size: .8rem;
+.card h4 {margin: 0 0 6px 0; font-size: 1.0rem;}
+.badge {display: inline-block; border-radius: 999px; padding: 2px 10px; font-weight: 600; font-size: .78rem;
         background: var(--c); color: #111;}
 .kv {display: flex; justify-content: space-between; gap: 8px; font-size: .9rem; margin: 3px 0;}
 .kv b {font-weight: 600;}
+.likely {color: #1e8e3e; font-weight: 600;}
+.worst {color: #d7263d; font-weight: 600;}
 .bar {height: 8px; border-radius: 4px; background: rgba(128,128,128,.25); overflow: hidden; margin: 2px 0 6px 0;}
 .bar > div {height: 100%; background: var(--c);}
 .small {font-size: .8rem; opacity: .8;}
@@ -52,6 +67,14 @@ def _p(prob, k):
     return prob.get(k, prob.get(str(k)))
 
 
+def _fmt(item, v):
+    return params.fmt(item["metric"], v) if item["metric"] in params.METRICS else f"{v:g} {item.get('unit', '')}"
+
+
+def _label(item):
+    return item.get("label") or (params.METRICS.get(item["metric"]) or {}).get("label") or item["metric"]
+
+
 # ---------------------------------------------------------------- resumo
 
 def hero(report):
@@ -63,18 +86,20 @@ def hero(report):
     lines = []
     if top and lv:
         p = _p(top.get("probability"), lv)
-        lines.append(f"<b>{top['metric']}</b>" + (f" · a partir de {top['onset']}" if top.get("onset") else "") +
+        lines.append(f"<b>{_label(top)}</b>" + (f" · a partir de {top['onset']}" if top.get("onset") else "") +
                      (f" · probabilidade ≥{LEVELS[lv]}: <b>{p:.0%}</b>" if p is not None else "") +
                      f" · concordância <b>{top['agreement']['grade']}</b>")
         if top.get("worst"):
-            lines.append(f"Cenário mais gravoso: <b>{top['worst']['value']:g} {top['unit']}</b> "
-                         f"({LEVELS[top['worst']['level']]}) · mais provável: "
-                         f"{top['likely']['value']:g} {top['unit']} ({LEVELS[top['likely']['level']]})")
+            lines.append(f"<span class='worst'>🔴 Mais gravoso: {_fmt(top, top['worst']['value'])} "
+                         f"({LEVELS[top['worst']['level']]})</span> · <span class='likely'>🟢 Mais provável: "
+                         f"{_fmt(top, top['likely']['value'])} ({LEVELS[top['likely']['level']]})</span>")
+        if (top.get("verification") or {}).get("text"):
+            lines.append("Nowcast: " + top["verification"]["text"])
         comp = (events.compare(risk).get(top["metric"]) or [None])[0]
         if comp:
             lines.append("Referência histórica: " + events.phrase(comp))
     else:
-        lines.append("Nenhum parâmetro com critério IPMA atinge Amarelo com probabilidade relevante.")
+        lines.append("Nenhum parâmetro dos avisos IPMA atinge Amarelo com probabilidade relevante.")
     html(f"<div class='hero' style='--c:{COLORS[lv]};--bg:{SOFT[lv]}'><h2>{title}</h2>" +
          "".join(f"<p>{x}</p>" for x in lines) + "</div>")
 
@@ -95,56 +120,141 @@ def official(report):
     return active
 
 
-def cards(report):
+def _card(item):
+    if "error" in item:
+        return f"<div class='card' style='--c:#999;--bg:transparent'><h4>{_label(item)}</h4>" \
+               f"<div class='small'>Avaliação indisponível nesta análise.</div></div>"
+    lv = item["level"]
+    has_levels = item["metric"] in params.METRICS and params.has_levels(item["metric"])
+    p = item.get("probability")
+    bars = ""
+    for k in (1, 2, 3):
+        v = _p(p, k)
+        if v is None:
+            continue
+        bars += (f"<div class='kv'><span>≥ {LEVELS[k]}</span><b>{v:.0%}</b></div>"
+                 f"<div class='bar' style='--c:{COLORS[k]}'><div style='width:{v*100:.0f}%'></div></div>")
+    if not bars and has_levels:
+        bars = "<div class='small'>Sem ensembles para este parâmetro: avaliação pelos modelos determinísticos.</div>"
+    lk, wr = item.get("likely"), item.get("worst")
+    body = ""
+    if lk:
+        body += (f"<div class='kv'><span class='likely'>🟢 Mais provável</span><b class='likely'>{_fmt(item, lk['value'])}"
+                 + (f" · {LEVELS[lk['level']]}" if has_levels else "") + "</b></div>"
+                 + (f"<div class='small'>pico ~{local(lk['t'])}</div>" if lk.get("t") and lk["value"] else ""))
+    if wr:
+        body += (f"<div class='kv'><span class='worst'>🔴 Mais gravoso</span><b class='worst'>{_fmt(item, wr['value'])}"
+                 + (f" · {LEVELS[wr['level']]}" if has_levels else "") + f"</b></div><div class='small'>{wr['source']}</div>")
+    if has_levels:
+        a = item["agreement"]
+        tgt = LEVELS[a["target"]]
+        if not a["agree"] and not a["disagree"]:
+            who = "Sem fontes suficientes."
+        elif not a["agree"]:
+            who = f"Todas as fontes abaixo de {tgt}."
+        elif not a["disagree"]:
+            who = f"Todas as fontes indicam {tgt} ou superior."
+        else:
+            who = f"Indicam ≥ {tgt}: {', '.join(a['agree'])} · abaixo: {', '.join(a['disagree'])}"
+        body += (f"<div class='kv' style='margin-top:6px'><span>Concordância</span><b>{a['grade']}</b></div>"
+                 f"<div class='small'>{who}</div>")
+    if item.get("info"):
+        body += f"<div class='small' style='margin-top:4px'>ℹ️ {item['info']}</div>"
+    if item.get("nowcast"):
+        body += f"<div class='small' style='margin-top:4px'>📡 {item['nowcast']}</div>"
+    if item.get("verification"):
+        body += f"<div class='small' style='margin-top:2px'>🔎 {item['verification']['text']}</div>"
+    crit = item.get("criterion") or (params.METRICS.get(item["metric"]) or {}).get("crit", "")
+    badge = (f"<span class='badge' style='--c:{COLORS[lv]}'>{NAMES[lv] if lv else 'Sem risco'}</span>"
+             if has_levels else "<span class='badge' style='--c:#ccc'>informativo</span>")
+    return (f"<div class='card' style='--c:{COLORS[lv] if has_levels else '#9e9e9e'};"
+            f"--bg:{SOFT[lv] if lv else 'transparent'}'><h4>{_label(item)} {badge}</h4>"
+            f"<div class='small'>IPMA: {crit}" + (f" · início {item['onset']}" if item.get("onset") else "") + "</div>"
+            f"{bars}{body}</div>")
+
+
+def cards(report, per_row=4):
     items = (report.get("risk") or {}).get("items", [])
-    cols = st.columns(len(items) or 1)
-    for col, item in zip(cols, items):
-        with col:
-            if "error" in item:
-                st.warning(f"{item['metric']}: avaliação indisponível.")
-                continue
-            lv, u = item["level"], item["unit"]
-            p = item.get("probability")
-            bars = ""
-            for k in (1, 2, 3):
-                v = _p(p, k)
-                if v is None:
-                    continue
-                bars += (f"<div class='kv'><span>≥ {LEVELS[k]}</span><b>{v:.0%}</b></div>"
-                         f"<div class='bar' style='--c:{COLORS[k]}'><div style='width:{v*100:.0f}%'></div></div>")
-            if not bars:
-                bars = "<div class='small'>Sem ensembles para este parâmetro: avaliação pelos modelos determinísticos.</div>"
-            lk, wr = item.get("likely"), item.get("worst")
-            body = ""
-            if lk:
-                body += (f"<div class='kv'><span>Mais provável</span><b>{lk['value']:g} {u} · "
-                         f"{LEVELS[lk['level']]}</b></div>" +
-                         (f"<div class='small'>pico ~{local(lk['t'])}</div>" if lk["value"] > 0 else ""))
-            if wr:
-                body += (f"<div class='kv'><span>Mais gravoso</span><b style='color:{COLORS[wr['level']]}'>"
-                         f"{wr['value']:g} {u} · {LEVELS[wr['level']]}</b></div>"
-                         f"<div class='small'>{wr['source']}</div>")
-            a = item["agreement"]
-            tgt = LEVELS[a["target"]]
-            if not a["agree"]:
-                who = f"Todas as fontes abaixo de {tgt}."
-            elif not a["disagree"]:
-                who = f"Todas as fontes indicam {tgt} ou superior."
-            else:
-                who = f"Indicam ≥ {tgt}: {', '.join(a['agree'])} · abaixo: {', '.join(a['disagree'])}"
-            body += (f"<div class='kv' style='margin-top:6px'><span>Concordância</span><b>{a['grade']}</b></div>"
-                     f"<div class='small'>{who}</div>")
-            if item.get("nowcast"):
-                body += f"<div class='small' style='margin-top:4px'>📡 {item['nowcast']}</div>"
-            lim = LIMITS[item["metric"]]
-            html(f"<div class='card' style='--c:{COLORS[lv]};--bg:{SOFT[lv] if lv else 'transparent'}'>"
-                 f"<h4>{item['metric']} <span class='badge' style='--c:{COLORS[lv]}'>{NAMES[lv] if lv else 'Sem risco'}</span></h4>"
-                 f"<div class='small'>Limiares IPMA: {lim[1]} / {lim[2]} / {lim[3]} {lim[0]}"
-                 + (f" · início {item['onset']}" if item.get("onset") else "") + "</div>"
-                 f"{bars}{body}</div>")
+    # parâmetros com risco primeiro, depois a ordem dos avisos IPMA
+    order = list(params.METRICS)
+    items = sorted(items, key=lambda i: (-i.get("level", 0), order.index(i["metric"]) if i["metric"] in order else 99))
+    for row in range(0, len(items), per_row):
+        cols = st.columns(per_row)
+        for col, item in zip(cols, items[row:row + per_row]):
+            with col:
+                html(_card(item))
+
+
+# ---------------------------------------------------------------- quadro previsto vs observado
+
+def summary_table(report):
+    """Quadro-resumo: previsto (72 h) e observado/nowcast lado a lado, por parâmetro."""
+    items = [i for i in (report.get("risk") or {}).get("items", []) if "error" not in i]
+    if not items:
+        st.info("Avaliação indisponível nesta análise.")
+        return
+    now = report.get("nowcast") or {}
+    missing = {m["metric"]: m for m in now.get("missing", [])}
+    rows = []
+    for i in items:
+        has = i["metric"] in params.METRICS and params.has_levels(i["metric"])
+        v = i.get("verification") or {}
+        p1 = _p(i.get("probability"), 1)
+        rows.append({
+            "Parâmetro": _label(i),
+            "Nível 72 h": (f"{ICONS.get(LEVELS[i['level']], '🟢')} {LEVELS[i['level']]}" if i["level"] else
+                           "🟢 Sem sinal") if has else "ℹ️ informativo",
+            "🟢 Mais provável": _fmt(i, i["likely"]["value"]) if i.get("likely") else "—",
+            "🔴 Mais gravoso": _fmt(i, i["worst"]["value"]) if i.get("worst") else "—",
+            "Prob. ≥ Amarelo": f"{p1:.0%}" if p1 is not None else "—",
+            "📡 Observado agora": i.get("nowcast") or (missing.get(i["metric"]) or {}).get("note", "—"),
+            "🔎 Previsto vs observado (últimas 6 h)": v.get("text", "—"),
+        })
+    df = pd.DataFrame(rows)
+
+    def style(col):
+        if col.name == "🟢 Mais provável":
+            return [f"color:{LIKELY};font-weight:600"] * len(col)
+        if col.name == "🔴 Mais gravoso":
+            return [f"color:{WORST};font-weight:600"] * len(col)
+        return [""] * len(col)
+    try:
+        st.dataframe(df.style.apply(style), hide_index=True, width="stretch")
+    except Exception:
+        st.dataframe(df, hide_index=True, width="stretch")
+    if now.get("items"):
+        st.markdown(f"**Nowcast · as previsões estão a verificar-se?** · estação IPMA {now['station']} · "
+                    f"{local(now['from'])} → {local(now['to'])}")
+        st.dataframe(pd.DataFrame([{
+            "Variável": c["label"], "Observado": f"{c['observed']:g} {c['unit']}",
+            "Previsto (mesmas horas)": f"{c['forecast']:g} {c['unit']}",
+            "Diferença": f"{'+' if c['diff'] > 0 else ''}{c['diff']:g} {c['unit']}",
+            "Estado": f"{STATUS_ICON.get(c['status'], '')} {c['status']}",
+            "Dentro do intervalo dos ensembles": {True: "sim", False: "não", None: "—"}[c["inside"]],
+            "Modelo mais próximo do observado": c.get("closest") or "—",
+            "Por modelo": " · ".join(f"{k} {x:g}" for k, x in sorted(c["models"].items())) or "—",
+        } for c in now["items"]]), hide_index=True, width="stretch")
+        st.caption("Vento e temperatura: média horária; precipitação: soma. «A verificar-se» = diferença dentro da "
+                   "tolerância (vento ±5 km/h ou 25 %, chuva ±2 mm ou 30 %, temperatura ±1,5 °C). "
+                   "O previsto para horas passadas vem da corrida atual dos modelos.")
+    else:
+        st.caption("Nowcast indisponível nesta análise (sem observações IPMA recentes na estação de referência).")
+    links = [m for m in now.get("missing", []) if m.get("link")]
+    if links:
+        cols = st.columns(len(links))
+        for c, m in zip(cols, links):
+            c.link_button(f"Confirmar {m['metric'].lower()}", m["link"])
 
 
 # ---------------------------------------------------------------- meteogramas
+
+OBS_FIELD = {"Vento médio": ("wind", "raw", "vento médio"), "Rajada": ("wind", "raw", "vento médio, sem rajadas"),
+             "Chuva 1h": ("rain", "raw", "chuva"), "Chuva 6h": ("rain", "sum6", "chuva em 6 h"),
+             "Temperatura": ("temp", "raw", "temperatura")}
+WORST_LINES = {"Temperatura": [("max", "Mais gravoso · calor (membro mais quente)"),
+                               ("min", "Mais gravoso · frio (membro mais frio)")],
+               "Visibilidade": [("min", "Mais gravoso (menor visibilidade de um membro)")]}
+
 
 def _frame(mg, horizon):
     times = pd.to_datetime(mg["times"], utc=True).tz_convert(LISBON).tz_localize(None)
@@ -153,79 +263,137 @@ def _frame(mg, horizon):
     return times, now, keep
 
 
-def meteogram(report, metric, horizon):
+def meteogram(report, key, title, unit, linked, ref, horizon):
     mg = report.get("meteogram")
     if not mg:
         st.info("Meteograma indisponível nesta análise.")
         return
     times, now, keep = _frame(mg, horizon)
-    unit, yellow, orange, red = LIMITS[metric]
-    rows = []
-    band = (mg.get("ensemble") or {}).get(metric)
-    if band:
-        for i, t in enumerate(times):
-            if keep[i] and band["p10"][i] is not None:
-                rows.append({"t": t, "p10": band["p10"][i], "p50": band["p50"][i], "p90": band["p90"][i],
-                             "max": band["max"][i]})
-    ens = pd.DataFrame(rows)
-    det = pd.DataFrame([{"t": t, "Modelo": name, "v": series[metric][i]}
-                        for name, series in mg.get("deterministic", {}).items()
-                        if not (metric == "Chuva 1h" and name == "ECMWF")
-                        for i, t in enumerate(times) if keep[i] and series[metric][i] is not None])
+    band = (mg.get("ensemble") or {}).get(key) or {}
+    worst_lines = WORST_LINES.get(key, [("max", "Mais gravoso (membro mais extremo)")])
+    area, lines = [], []
+    for i, t in enumerate(times):
+        if not keep[i]:
+            continue
+        if band.get("p10") and band["p10"][i] is not None:
+            area.append({"t": t, "lo": band["p10"][i], "hi": band["p90"][i], "Série": L_BAND})
+            lines.append({"t": t, "v": band["p50"][i], "Série": L_LIKELY})
+            for field, label in worst_lines:
+                if (band.get(field) or [None] * len(times))[i] is not None:
+                    lines.append({"t": t, "v": band[field][i], "Série": label})
+        for name, series in (mg.get("deterministic") or {}).items():
+            if key == "Chuva 1h" and name == "ECMWF":
+                continue  # grelha horária interpolada
+            vals = series.get(key)
+            if vals and vals[i] is not None:
+                lines.append({"t": t, "v": vals[i], "Série": name})
+    if not area and lines:
+        # sem ensembles (ex.: ondas): mais provável = mediana dos modelos, mais gravoso = modelo mais extremo
+        by_t = {}
+        for r in lines:
+            by_t.setdefault(r["t"], []).append(r["v"])
+        fn = min if key == "Visibilidade" else max
+        worst_lines = [("det", "Mais gravoso (modelo mais extremo)")]
+        for t, vs in by_t.items():
+            if len(vs) >= 2:
+                lines.append({"t": t, "v": float(pd.Series(vs).median()), "Série": L_LIKELY_DET})
+                lines.append({"t": t, "v": fn(vs), "Série": worst_lines[0][1]})
+    area, lines = pd.DataFrame(area), pd.DataFrame(lines)
     obs = pd.DataFrame()
-    hist = ((report.get("observed") or {}).get("history") or {})
-    if hist.get("rows") and metric.startswith("Chuva"):
+    hist = (report.get("observed") or {}).get("history") or {}
+    if key in OBS_FIELD and hist.get("rows"):
+        field, how, what = OBS_FIELD[key]
         h = pd.DataFrame(hist["rows"])
-        h["t"] = pd.to_datetime(h["t"], utc=True).dt.tz_convert(LISBON).dt.tz_localize(None)
-        h = h.sort_values("t")
-        h["v"] = h["rain"] if metric == "Chuva 1h" else h["rain"].rolling(6, min_periods=6).sum()
-        obs = h.dropna(subset=["v"])[["t", "v"]]
-        obs["Fonte"] = f"Observado · {hist['station']}"
-    peak = max([x for x in ([ens["max"].max()] if not ens.empty else []) +
-                ([det["v"].max()] if not det.empty else []) +
-                ([obs["v"].max()] if not obs.empty else []) if pd.notna(x)] or [0])
-    near = [(k, lim) for k, lim in ((1, yellow), (2, orange), (3, red)) if peak >= 0.7 * lim]
-    top_y = max([peak] + [lim for _, lim in near]) * 1.15 or 1
-    yscale = alt.Scale(domain=[0, top_y], nice=False)
-    layers = []
-    x = alt.X("t:T", title=None, axis=alt.Axis(format="%d/%m %Hh", labelAngle=0, tickCount=8))
-    if not ens.empty:
-        layers.append(alt.Chart(ens).mark_area(opacity=.22, color="#4a90d9").encode(
-            x=x, y=alt.Y("p10:Q", title=unit, scale=yscale), y2="p90:Q",
-            tooltip=[alt.Tooltip("t:T", format="%d/%m %H:%M"), alt.Tooltip("p10:Q", title="p10"),
-                     alt.Tooltip("p50:Q", title="mediana"), alt.Tooltip("p90:Q", title="p90"),
-                     alt.Tooltip("max:Q", title="máximo")]))
-        layers.append(alt.Chart(ens).mark_line(color="#1f4e99", strokeWidth=3).encode(x=x, y="p50:Q"))
-        layers.append(alt.Chart(ens).mark_line(color="#d7263d", strokeDash=[5, 4], strokeWidth=1.6).encode(x=x, y="max:Q"))
-    if not det.empty:
-        layers.append(alt.Chart(det).mark_line(strokeWidth=1.4, opacity=.9).encode(
-            x=x, y=alt.Y("v:Q", title=unit, scale=yscale),
-            color=alt.Color("Modelo:N", scale=alt.Scale(domain=list(MODEL_COLORS), range=list(MODEL_COLORS.values())),
-                            legend=alt.Legend(orient="bottom", title=None)),
-            tooltip=["Modelo:N", alt.Tooltip("t:T", format="%d/%m %H:%M"), alt.Tooltip("v:Q", title=unit)]))
-    if not obs.empty:
-        layers.append(alt.Chart(obs).mark_bar(color="#555", opacity=.7, width=4).encode(
-            x=x, y="v:Q", tooltip=["Fonte:N", alt.Tooltip("t:T", format="%d/%m %H:%M"), alt.Tooltip("v:Q", title=unit)]))
-    # limiares IPMA só quando a previsão se aproxima (≥ 70 % do limiar)
-    for k, lim in near:
-        rule = pd.DataFrame({"y": [lim], "label": [f"{LEVELS[k]} {lim} {unit}"]})
-        layers.append(alt.Chart(rule).mark_rule(color=COLORS[k], strokeWidth=2).encode(y=alt.Y("y:Q", scale=yscale)))
-        layers.append(alt.Chart(rule).mark_text(align="left", dx=4, dy=-7, color=COLORS[k], fontWeight="bold").encode(
-            x=alt.value(0), y=alt.Y("y:Q", scale=yscale), text="label:N"))
-    layers.append(alt.Chart(pd.DataFrame({"t": [now]})).mark_rule(color="#888", strokeDash=[2, 2]).encode(x="t:T"))
-    if not layers:
-        st.info("Sem dados para este parâmetro.")
+        if field in h:
+            h["t"] = pd.to_datetime(h["t"], utc=True).dt.tz_convert(LISBON).dt.tz_localize(None)
+            h = h.sort_values("t")
+            h["v"] = h[field] if how == "raw" else h[field].rolling(6, min_periods=6).sum()
+            obs = h.dropna(subset=["v"])[["t", "v"]].copy()
+            obs["Série"] = f"Observado · {hist['station']} ({what})"
+    if area.empty and lines.empty and obs.empty:
+        st.caption(f"{title}: sem dados nesta análise.")
         return
-    st.altair_chart(alt.layer(*layers).properties(height=280).interactive(bind_y=False), width="stretch", height=300)
-    legend = "Faixa azul: 80 % dos membros dos ensembles · linha azul: mais provável (mediana) · tracejado vermelho: membro mais gravoso"
+    st.markdown(f"#### {title}")
+    vals = [x for df, cols in ((area, ["lo", "hi"]), (lines, ["v"]), (obs, ["v"])) if not df.empty
+            for c in cols for x in df[c].dropna().tolist()]
+    hi, lo = max(vals), min(vals)
+    # limiares IPMA só quando a previsão se aproxima
+    rules = []
+    for metric in linked:
+        P = params.METRICS[metric]
+        for k, lim in zip((1, 2, 3), P["thr"]):
+            near = (lo <= lim + 2) if P.get("down") else (hi >= (lim - 3 if P["unit"] == "°C" else 0.7 * lim))
+            if near:
+                prefix = {"Tempo Quente": "Tmax ", "Tempo Frio": "Tmin "}.get(metric, "")
+                op = P.get("cmp", ("ge", "ge", "gt"))[k - 1]
+                sym = ("<" if P.get("down") else ">") if op == "gt" else ""
+                rules.append((lim, f"{prefix}{LEVELS[k]} {sym}{params.fmt(metric, lim)}", COLORS[k]))
+    if ref and (lo <= ref[0] * 1.5 if key == "Visibilidade" else hi >= 0.5 * ref[0]):
+        rules.append((ref[0], f"{ref[1]} ({ref[0]:g} {unit})", "#607d8b"))
+    if key == "Temperatura":
+        domain = [min([lo] + [r[0] for r in rules]) - 2, max([hi] + [r[0] for r in rules]) + 2]
+    elif key == "Visibilidade":
+        domain = [0, min(max(hi, 2000), 10000)]
+    else:
+        domain = [0, (max([hi] + [r[0] for r in rules]) * 1.15) or 1]
+    yscale = alt.Scale(domain=domain, nice=False, clamp=True)
+    # legenda única: mesma escala de cores para todas as camadas
+    present = set(lines["Série"]) if not lines.empty else set()
+    names = ([L_BAND] if not area.empty else []) + [n for n in (L_LIKELY, L_LIKELY_DET) if n in present]
+    names += [l for _, l in worst_lines if not lines.empty and l in set(lines["Série"])]
+    models = [n for n in (mg.get("deterministic") or {}) if not lines.empty and n in set(lines["Série"])]
+    names += models + ([obs["Série"].iloc[0]] if not obs.empty else [])
+    palette = {L_BAND: BAND, L_LIKELY: LIKELY, L_LIKELY_DET: LIKELY, **{l: WORST for _, l in worst_lines},
+               **{m: MODEL_COLORS.get(m, "#455a64") for m in models}}
     if not obs.empty:
-        legend += f" · barras cinzentas: observado em {hist['station']}"
-    if not near:
-        legend += f" · limiar Amarelo ({yellow} {unit}) longe da previsão, não desenhado"
-    st.caption(legend)
+        palette[obs["Série"].iloc[0]] = OBS
+    dashes = {n: ([7, 4] if n in {l for _, l in worst_lines} else [1, 3] if n in models else [1, 0]) for n in names}
+    widths = {n: (3.4 if n in (L_LIKELY, L_LIKELY_DET) else 2.2 if n in {l for _, l in worst_lines} else 1.1) for n in names}
+    color = alt.Color("Série:N", scale=alt.Scale(domain=names, range=[palette[n] for n in names]),
+                      legend=alt.Legend(orient="bottom", title=None, columns=2, labelLimit=360, symbolType="stroke",
+                                         symbolStrokeWidth=4, symbolSize=300, symbolOpacity=1, labelFontSize=12))
+    x = alt.X("t:T", title=None, axis=alt.Axis(format="%d/%m %Hh", labelAngle=0, tickCount=8))
+    layers = []
+    if not area.empty:
+        layers.append(alt.Chart(area).mark_area(opacity=.3).encode(
+            x=x, y=alt.Y("lo:Q", title=unit, scale=yscale), y2="hi:Q", color=color,
+            tooltip=[alt.Tooltip("t:T", format="%d/%m %H:%M"), alt.Tooltip("lo:Q", title="p10"),
+                     alt.Tooltip("hi:Q", title="p90")]))
+    if not lines.empty:
+        layers.append(alt.Chart(lines).mark_line().encode(
+            x=x, y=alt.Y("v:Q", title=unit, scale=yscale), color=color,
+            strokeDash=alt.StrokeDash("Série:N", scale=alt.Scale(domain=names, range=[dashes[n] for n in names]),
+                                      legend=None),
+            strokeWidth=alt.StrokeWidth("Série:N", scale=alt.Scale(domain=names, range=[widths[n] for n in names]),
+                                        legend=None),
+            tooltip=["Série:N", alt.Tooltip("t:T", format="%d/%m %H:%M"), alt.Tooltip("v:Q", title=unit)]))
+    if not obs.empty:
+        mark = (alt.Chart(obs).mark_bar(opacity=.75, width=4) if key.startswith("Chuva")
+                else alt.Chart(obs).mark_line(point=alt.OverlayMarkDef(size=28), strokeWidth=2))
+        layers.append(mark.encode(x=x, y=alt.Y("v:Q", title=unit, scale=yscale), color=color,
+                                  tooltip=["Série:N", alt.Tooltip("t:T", format="%d/%m %H:%M"),
+                                           alt.Tooltip("v:Q", title=unit)]))
+    for lim, text, c in rules:
+        rule = pd.DataFrame({"y": [lim], "label": [text]})
+        layers.append(alt.Chart(rule).mark_rule(color=c, strokeWidth=2).encode(y=alt.Y("y:Q", scale=yscale)))
+        layers.append(alt.Chart(rule).mark_text(align="left", dx=4, dy=-7, color=c, fontWeight="bold").encode(
+            x=alt.value(0), y=alt.Y("y:Q", scale=yscale), text="label:N"))
+    nowdf = pd.DataFrame({"t": [now], "label": ["agora"]})
+    layers.append(alt.Chart(nowdf).mark_rule(color="#888", strokeDash=[2, 2]).encode(x="t:T"))
+    layers.append(alt.Chart(nowdf).mark_text(dy=-6, dx=3, align="left", color="#888").encode(
+        x="t:T", y=alt.value(10), text="label:N"))
+    st.altair_chart(alt.layer(*layers).properties(height=280).interactive(bind_y=False), width="stretch", height=330)
+    note = ("À esquerda de «agora»: observado (cinzento) e previsto para as mesmas horas — se as linhas "
+            "coincidem, a previsão está a verificar-se.") if not obs.empty else ""
+    if key == "Rajada":
+        note += " O IPMA não publica rajadas observadas: o observado é o vento médio, sempre inferior à rajada."
+    if not rules and linked:
+        note += " Limiares IPMA longe da previsão, não desenhados."
+    if note:
+        st.caption(note.strip())
 
 
-def probability_chart(report, metric, horizon):
+def probability_chart(report, key, horizon):
     mg = report.get("meteogram") or {}
     probs = mg.get("probability") or {}
     if not probs:
@@ -235,7 +403,7 @@ def probability_chart(report, metric, horizon):
     for i, t in enumerate(times):
         if not keep[i] or t < now:
             continue
-        vals = [p[metric][i] for p in probs.values() if p.get(metric) and p[metric][i] is not None]
+        vals = [p[key][i] for p in probs.values() if p.get(key) and p[key][i] is not None]
         if not vals:
             continue
         for k in (1, 2, 3):
@@ -250,21 +418,36 @@ def probability_chart(report, metric, horizon):
                 stack=None),
         color=alt.Color("Nível:N", scale=alt.Scale(domain=[f"≥ {LEVELS[k]}" for k in (1, 2, 3)],
                                                    range=[COLORS[1], COLORS[2], COLORS[3]]),
-                        legend=alt.Legend(orient="bottom", title=None)),
+                        legend=alt.Legend(orient="bottom", title="Probabilidade de atingir o nível IPMA")),
         tooltip=["Nível:N", alt.Tooltip("t:T", format="%d/%m %H:%M"), alt.Tooltip("p:Q", format=".0%")])
-    st.altair_chart(chart.properties(height=160), width="stretch", height=200)
+    st.altair_chart(chart.properties(height=150), width="stretch", height=200)
+
+
+GROUPS = {"Vento": ["Rajada", "Vento médio"], "Precipitação e trovoada": ["Chuva 1h", "Chuva 6h", "CAPE"],
+          "Temperatura, nevoeiro e neve": ["Temperatura", "Visibilidade", "Neve 24h"], "Mar": ["Ondas"]}
 
 
 def meteograms(report):
     options = {"72 h": 72, "7 dias": 168}
-    pick = (st.segmented_control("Horizonte", list(options), default="72 h", key="horizon")
-            if hasattr(st, "segmented_control") else st.radio("Horizonte", list(options), horizontal=True))
+    c1, c2 = st.columns([1, 2])
+    with c1:
+        pick = (st.segmented_control("Horizonte", list(options), default="72 h", key="horizon")
+                if hasattr(st, "segmented_control") else st.radio("Horizonte", list(options), horizontal=True))
+    with c2:
+        groups = st.multiselect("Parâmetros", list(GROUPS), default=list(GROUPS), key="mg_groups")
     horizon = options.get(pick or "72 h", 72)
-    for metric in LIMITS:
-        st.markdown(f"#### {metric}")
-        meteogram(report, metric, horizon)
-        if metric != "Chuva 1h":
-            probability_chart(report, metric, horizon)
+    html(f"<span class='chip' style='border-color:{LIKELY}'><b style='color:{LIKELY}'>━━</b> mais provável</span>"
+         f"<span class='chip' style='border-color:{WORST}'><b style='color:{WORST}'>╍╍</b> mais gravoso</span>"
+         f"<span class='chip'><b style='color:{BAND}'>██</b> 80 % dos membros</span>"
+         f"<span class='chip'><b style='color:{OBS}'>●━</b> observado (nowcast)</span>"
+         "<span class='chip'>┈┈ modelos determinísticos</span>")
+    wanted = {k for g in groups for k in GROUPS[g]}
+    for key, title, unit, var, transform, linked, ref in params.SERIES:
+        if key not in wanted:
+            continue
+        meteogram(report, key, title, unit, linked, ref, horizon)
+        if key in params.PROB_SERIES:
+            probability_chart(report, key, horizon)
 
 
 # ---------------------------------------------------------------- eventos passados
@@ -281,7 +464,7 @@ def past_events(report):
         if item and item.get("worst"):
             for mt in matches[:2]:
                 summary.append({"Parâmetro": metric,
-                                "Previsão (mais gravoso)": f"{item['worst']['value']:g} {item['unit']}",
+                                "Previsão (mais gravoso)": _fmt(item, item["worst"]["value"]),
                                 "Evento": f"{mt['nome']} ({mt['inicio'][:7]})",
                                 "Comparação": events.phrase(mt).split(": ", 1)[1]})
     if summary:

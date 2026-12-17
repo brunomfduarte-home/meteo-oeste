@@ -10,6 +10,8 @@ import pydeck as pdk
 
 from smpc_meteo import CRITERIOS, ICONS, LEVELS, LIMITS, dt, get_json, local, run
 from storm import NO_STORM, OBIDOS
+import official as official_mod
+import params
 import ui
 
 st.set_page_config(page_title="Meteorologia · SMPC Óbidos", page_icon="🌦️", layout="wide")
@@ -142,6 +144,9 @@ def show_observed(observed):
             "Chuva 1 h": fmt(s["rain_1h"], " mm"), "Chuva 6 h": fmt(s["rain_6h"], " mm"),
             "Chuva 24 h": fmt(s["rain_24h"], " mm"), "Máx. 1 h (24 h)": fmt(s["max_rain_1h"], " mm"),
             "Pressão": fmt(s["pressure"], " hPa"), "Temp.": fmt(s["temp"], " °C"),
+            "Temp. mín./máx. 24 h": (f"{fmt(s.get('temp_min'))} / {fmt(s.get('temp_max'), ' °C')}"
+                                     if s.get("temp_max") is not None else "—"),
+            "Humidade": fmt(s.get("humidity"), " %"),
         } for s in observed["stations"]], hide_index=True)
         v = observed.get("verification")
         if v:
@@ -161,6 +166,13 @@ def show_observed(observed):
             import streamlit.components.v1 as components
             components.iframe(RADAR_URL, height=420)
         st.link_button("Radar oficial IPMA", IPMA_RADAR)
+    c1, c2, c3 = st.columns(3)
+    c1.link_button("⚡ Descargas elétricas · IPMA", "https://www.ipma.pt/pt/otempo/obs.dea/")
+    c2.link_button("⚡ Descargas em tempo real · Blitzortung", "https://map.blitzortung.org/#8/39.36/-9.16")
+    c3.link_button("🌊 Boias MONICAN · Instituto Hidrográfico", "https://monican.hidrografico.pt/")
+    st.caption("A API aberta do IPMA não publica rajadas, visibilidade, descargas elétricas nem ondas observadas: "
+               "confirme-as nas ligações acima. O quadro-resumo compara o previsto com o observado para vento médio, "
+               "precipitação e temperatura.")
 
 
 def setting(key):
@@ -216,9 +228,12 @@ def panel():
     ui.hero(report)
     active = ui.official(report)
     ui.watch_banner(report)
-    ui.cards(report)
+    st.subheader("📋 Quadro-resumo · previsto e observado")
+    ui.summary_table(report)
+    with st.expander("Detalhe por parâmetro (probabilidades, concordância, critérios IPMA)", expanded=False):
+        ui.cards(report)
 
-    ADVICE = {
+    ADVICE = {  # efeitos, autoproteção (população), medidas (eventos ao ar livre)
         "Rajada": ("Possíveis quedas de ramos e deslocação de objetos ou estruturas leves.",
                    "Recolha objetos soltos e evite zonas arborizadas durante as rajadas.",
                    "Confirme os limites do fabricante para tendas e palcos; reveja o plano de suspensão."),
@@ -228,12 +243,29 @@ def panel():
         "Chuva 6h": ("Possível acumulação de água em zonas baixas e condicionamentos nas vias.",
                      "Evite atravessar vias inundadas e acompanhe a informação oficial.",
                      "Verifique drenagem, acessos e abrigos; reveja o plano de interrupção."),
+        "Trovoada": ("Possíveis descargas elétricas, aguaceiros fortes, granizo e rajadas localizadas.",
+                     "Abrigue-se num edifício; evite zonas abertas, árvores isoladas e a água.",
+                     "Defina abrigo para o público e critério de interrupção ao primeiro trovão (regra dos 30 min)."),
+        "Neve": ("Possível queda de neve e piso escorregadio.",
+                 "Evite deslocações; se tiver de sair, informe-se sobre as estradas.",
+                 "Reveja acessos, aquecimento e plano de cancelamento."),
+        "Nevoeiro": ("Visibilidade muito reduzida durante um período prolongado.",
+                     "Reduza a velocidade, aumente a distância de segurança e use os médios.",
+                     "Reforce sinalização e iluminação de acessos e estacionamentos."),
+        "Tempo Quente": ("Temperaturas máximas elevadas durante vários dias.",
+                         "Beba água com frequência; evite o sol entre as 11h e as 17h; acompanhe os mais vulneráveis.",
+                         "Garanta sombra, água e posto de primeiros socorros; evite horários de maior calor."),
+        "Tempo Frio": ("Temperaturas mínimas muito baixas durante vários dias.",
+                       "Agasalhe-se em camadas; use aquecimentos com segurança e ventile a casa.",
+                       "Garanta espaços aquecidos e atenção a pessoas vulneráveis."),
+        "Agitação Marítima": ("Ondulação forte na costa, com galgamentos possíveis.",
+                              "Afaste-se da orla costeira, molhes e arribas; não pratique pesca nem desportos náuticos.",
+                              "Suspenda atividades na praia e na Foz do Arelho; afaste o público da linha de costa."),
     }
 
 
     def peak_text(row):
-        unit = LIMITS[row["metric"]][0]
-        return (f"{row['source']}: {row['value']:g} {unit} · "
+        return (f"{row['source']}: {params.fmt(row['metric'], row['value'])} · "
                 f"{local(row['start'])} → {local(row['end'])}")
 
 
@@ -243,12 +275,11 @@ def panel():
         label = f"{ICONS.get(risk, 'ℹ️')} Previsão · {metric} · Óbidos"
         lines = [label, f"Atualização: {local(report['generatedAt'])}",
                  f"🕒 Pico estimado: {local(row['start'])}–{local(row['end'])} · "
-                 f"{row['value']:g} {LIMITS[metric][0]} ({row['source']}).",
+                 f"{params.fmt(metric, row['value'])} ({row['source']}).",
                  f"⚠️ {effects}",
                  f"✅ {event if audience == 'eventos' else protect}",
                  f"📡 Pico estimado por modelo; hora e intensidade podem variar. Avisos IPMA: {WARN_URL}"]
-        category = "vento" if metric == "Rajada" else "precipita"
-        matching = [w for w in active if category in w["phenomenon"].lower()
+        matching = [w for w in active if params.matches(metric, w["phenomenon"])
                     and dt(w["start"]) < dt(row["end"]) and dt(w["end"]) > dt(row["start"])]
         if warnings is None:
             lines.append("Estado oficial indisponível no painel; confirme na fonte.")
@@ -362,11 +393,12 @@ def panel():
                 if removed:
                     text.append("O aviso anterior já não consta com os mesmos dados. Consulte os avisos em vigor antes de alterar medidas.")
                 else:
-                    p = w["phenomenon"].lower()
-                    metric = "Rajada" if "vento" in p else "Chuva 6h" if "precipita" in p else None
+                    metric = params.metric_for(w["phenomenon"])
+                    if metric == "Chuva 1h":
+                        metric = "Chuva 6h"
                     if w["description"]:
                         text.append(w["description"])
-                    if metric:
+                    if metric in ADVICE:
                         effects, protect, event = ADVICE[metric]
                         text += [f"⚠️ {effects}", f"✅ {event if audience == 'eventos' else protect}"]
                     else:

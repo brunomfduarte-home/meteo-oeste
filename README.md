@@ -2,6 +2,28 @@
 
 Painel de apoio à decisão (Streamlit) e reanálise agendada (GitHub Actions).
 
+## Parâmetros (todos os avisos meteorológicos do IPMA)
+
+Definidos em `params.py`, com os critérios do IPMA para o distrito de Leiria:
+
+| Parâmetro | Critério IPMA (Amarelo / Laranja / Vermelho) | Como é previsto |
+|---|---|---|
+| Vento · **rajada máxima** | 70–90 / 91–130 / >130 km/h | rajada a 10 m (é o critério do continente) |
+| Vento · velocidade média | sem critério no continente (informativo) | vento médio a 10 m |
+| Precipitação 1 h / 6 h | 10–20 / 21–40 / >40 mm · 30–40 / 41–60 / >60 mm | precipitação |
+| Trovoada | qualitativo (fenómenos localizados, severos, extremos) | CAPE ≥ 400 J/kg com chuva ≥10/20/40 mm/1 h ou rajada ≥70/90 km/h |
+| Neve (cota < 1000 m) | 1–5 / 6–15 / >15 cm | acumulação em 24 h |
+| Nevoeiro | duração ≥48 / ≥72 / ≥96 h | horas seguidas com visibilidade < 1000 m |
+| Tempo quente (Leiria) | Tmax 31–35 / 36–40 / >40 °C durante ≥ 48 h | Tmax diária em 2 dias seguidos |
+| Tempo frio (Leiria) | Tmin −1 a −3 / −4 a −6 / < −6 °C durante ≥ 48 h | Tmin diária em 2 dias seguidos |
+| Agitação marítima | altura significativa 4–5 / 5–7 / >7 m | MF-Wave, ECMWF WAM e GFS-Wave ao largo da Foz do Arelho |
+
+Nos gráficos: **verde = mais provável**, **vermelho tracejado = mais gravoso**, faixa azul = 80 % dos membros dos ensembles, preto = observado (nowcast), pontilhado = modelos determinísticos.
+
+## Nowcast: as previsões estão a verificar-se?
+
+`nowcast.py` compara, nas últimas 6 h, o observado na estação IPMA de referência com o previsto para as mesmas horas (mediana dos ensembles e cada modelo): vento médio, precipitação e temperatura. O painel mostra um **quadro-resumo** com, por parâmetro, o nível a 72 h, o mais provável, o mais gravoso, a probabilidade, o observado agora e o estado da verificação («a verificar-se», «acima» ou «abaixo do previsto»). Rajadas, visibilidade, descargas elétricas e ondas não têm observação na API aberta do IPMA: o painel liga às descargas elétricas do IPMA, ao Blitzortung e às boias MONICAN do Instituto Hidrográfico.
+
 - `smpc_meteo.py`: recolhe os avisos do IPMA (Leiria) e os modelos GFS, ECMWF, NOAA GEFS e ECMWF ENS através do Open-Meteo, e guarda `snapshot.json` no ramo `meteo-data`.
 - `storm.py`: quando há sinal de vento forte ou um aviso IPMA de vento ou agitação marítima, segue o centro da depressão (ECMWF, GFS, ICON e os dois ensembles) e agrupa os membros em cenários de trajetória. Recalcula no máximo de 6 em 6 h, com pedidos sequenciais numa grelha de 3°.
 - `observations.py`: últimas observações das estações IPMA até 40 km de Óbidos (vento médio, chuva em 1, 6 e 24 h, pressão) e verificação de ECMWF, GFS e ICON nas últimas 12 h. Só destaca um modelo quando as observações o sustentam: menor erro no vento com pelo menos 20 % de margem, sem ser pior na pressão. Alerta quando a chuva observada passa um critério do IPMA. A API aberta do IPMA não publica rajadas.

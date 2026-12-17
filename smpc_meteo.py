@@ -13,7 +13,9 @@ from zoneinfo import ZoneInfo
 
 import archive
 import meteogram
+import nowcast
 import observations
+import params
 import official as official_mod
 import risk
 import storm
@@ -24,8 +26,9 @@ LISBON = ZoneInfo("Europe/Lisbon")
 IPMA = "https://api.ipma.pt/open-data/forecast/warnings/warnings_www.json"
 CRITERIOS = "https://www.ipma.pt/pt/enciclopedia/otempo/sam/index.html?page=criterios.xml"
 LAT, LON = 39.36, -9.16
-LIMITS = {"Rajada": ("km/h", 70, 91, 130), "Chuva 1h": ("mm/1h", 10, 21, 40),
-          "Chuva 6h": ("mm/6h", 30, 41, 60)}
+SEA_LAT, SEA_LON = 39.42, -9.30  # ao largo da Foz do Arelho (o modelo de ondas não tem valores em terra)
+# (unidade, Amarelo, Laranja, Vermelho) dos parâmetros com critério IPMA; definição completa em params.py
+LIMITS = {k: (m["unit"], *m["thr"]) for k, m in params.METRICS.items() if m.get("thr")}
 LEVELS = ["Sem sinal", "Amarelo", "Laranja", "Vermelho"]
 OFFICIAL = {"yellow": "Amarelo", "orange": "Laranja", "red": "Vermelho"}
 ICONS = {"Amarelo": "🟡", "Laranja": "🟠", "Vermelho": "🔴"}
@@ -36,9 +39,13 @@ SOURCES = {
     "Météo-France": ("forecast", "meteofrance_seamless", False),  # AROME (alta resolução) + ARPEGE
     "NOAA GEFS": ("ensemble", "ncep_gefs025", True),
     "ECMWF ENS": ("ensemble", "ecmwf_ifs025_ensemble", True),
+    # Ondas (Open-Meteo Marine): altura significativa para a agitação marítima
+    "MF-Wave": ("marine", "meteofrance_wave", False),
+    "ECMWF WAM": ("marine", "ecmwf_wam025", False),
+    "GFS-Wave": ("marine", "ncep_gfswave025", False),
 }
 N_EXPECTED = {"NOAA GEFS": 31, "ECMWF ENS": 51}
-FORECAST_DAYS = {"Météo-France": 4}  # horizonte disponível no modelo
+FORECAST_DAYS = {"Météo-France": 4, "MF-Wave": 7, "ECMWF WAM": 7, "GFS-Wave": 7}  # horizonte disponível no modelo
 
 
 def dt(x):
@@ -87,8 +94,7 @@ def warning_key(a):
 
 
 def level(metric, value):
-    _, yellow, orange, red = LIMITS[metric]
-    return 3 if value > red else 2 if value >= orange else 1 if value >= yellow else 0
+    return params.level(metric, value)
 
 
 def finite(x):
@@ -97,65 +103,48 @@ def finite(x):
 
 def load_model(name):
     service, model, ensemble = SOURCES[name]
-    host = "api" if service == "forecast" else "ensemble-api"
+    marine = service == "marine"
+    wanted = params.MARINE_VARS if marine else params.ATM_VARS
+    host = {"forecast": "api", "ensemble": "ensemble-api", "marine": "marine-api"}[service]
     url = f"https://{host}.open-meteo.com/v1/{service}?" + urlencode({
-        "latitude": LAT, "longitude": LON, "models": model, "timezone": "GMT",
-        "past_days": 1, "forecast_days": FORECAST_DAYS.get(name, 9), "hourly": "precipitation,wind_gusts_10m",
-        "wind_speed_unit": "kmh", "precipitation_unit": "mm",
+        "latitude": SEA_LAT if marine else LAT, "longitude": SEA_LON if marine else LON,
+        "models": model, "timezone": "GMT", "past_days": 1, "forecast_days": FORECAST_DAYS.get(name, 9),
+        "hourly": ",".join(wanted), **({} if marine else {"wind_speed_unit": "kmh", "precipitation_unit": "mm"}),
     })
     data = get_json(url)
     hourly = data["hourly"]
     times = [dt(t) for t in hourly["time"]]
     if len(set(times)) != len(times) or sorted(times) != times or not times:
         raise ValueError("Validades inválidas")
-    series = {"precipitation": {}, "wind_gusts_10m": {}}
+    series = {base: {} for base in wanted}
+    units = data.get("hourly_units", {})
     for base, collection in series.items():
-        units = data["hourly_units"]
-        expected = "mm" if base == "precipitation" else "km/h"
         for key, vals in hourly.items():
             match = re.fullmatch(re.escape(base) + r"(?:_member(\d+))?", key)
-            if not match or len(vals) != len(times) or units.get(key) != expected:
+            if not match or len(vals) != len(times) or units.get(key) != wanted[base]:
                 continue
             member = int(match.group(1) or 0)
             if ensemble and member >= N_EXPECTED[name]:
                 continue
-            collection[member] = {t: float(v) for t, v in zip(times, vals) if finite(v) and v >= 0}
-    if not any(series.values()):
+            values = {t: float(v) for t, v in zip(times, vals)
+                      if finite(v) and (base in params.SIGNED or v >= 0)}
+            if values:
+                collection[member] = values
+    core = "wave_height" if marine else "precipitation"
+    if not series.get(core):
         raise ValueError("Nenhuma variável válida")
     return series
-
-
-def samples(metric, series, start, end):
-    for t, v in series.items():
-        duration = 6 if metric == "Chuva 6h" else 1
-        if not start <= t - duration * H or t > end:
-            continue
-        if duration == 6:
-            # Janela UTC alinhada com as saídas nativas de 3/6 h; não soma períodos sobrepostos.
-            if t.hour % 6:
-                continue
-            values = [series.get(t - i * H) for i in range(6)]
-            if any(x is None for x in values):
-                continue
-            v = sum(values)
-        yield (v, t - duration * H, t)
 
 
 def summarize(name, series, start, end, group):
     rows = []
     ensemble = SOURCES[name][2]
-    for metric in LIMITS:
-        if metric == "Chuva 1h" and (ensemble or name == "ECMWF" or group == "+72 a +168 h"):
+    for metric in params.METRICS:
+        if not params.has_levels(metric) or not params.applies(metric, name, SOURCES):
+            continue
+        if metric == "Chuva 1h" and group == "+72 a +168 h":
             continue  # a grelha horária interpolada não resolve extremos de 1 h
-        var = "wind_gusts_10m" if metric == "Rajada" else "precipitation"
-        member_peaks = []
-        for values in series[var].values():
-            valid = list(samples(metric, values, start, end))
-            expected = (sum(1 for i in range(6, int((end-start)/H)+1)
-                            if (start+i*H).hour % 6 == 0)
-                        if metric == "Chuva 6h" else int((end-start)/H))
-            if valid and (not ensemble or len(valid) == expected):
-                member_peaks.append(max(valid, key=lambda x: x[0]))
+        member_peaks = [p for p in (params.peak(metric, mb, start, end) for mb in params.members(series)) if p]
         if not member_peaks:
             continue
         if ensemble:
@@ -190,7 +179,7 @@ def material(previous, report):
             if dt(old[k]["end"]) > dt(report["generatedAt"]):
                 changes.append(f"IPMA: aviso anterior alterado ou retirado · {old[k]['phenomenon']} · "
                                f"{local(old[k]['start'])}–{local(old[k]['end'])}")
-    for metric in LIMITS:
+    for metric in ("Rajada", "Chuva 6h"):
         current = report["signal_baseline"].get(metric)
         before = previous.get("signal_baseline", {}).get(metric)
         if not current or current == before:
@@ -222,7 +211,7 @@ def run(previous, now=None, tracks=True, force_storm=False):
         windows.append(("+72 a +168 h", 72, 168))
     active = list(SOURCES)
     issues, rows, loaded = {}, [], {}
-    with ThreadPoolExecutor(max_workers=5) as pool:
+    with ThreadPoolExecutor(max_workers=6) as pool:
         ipma = pool.submit(warnings, now)
         pending = {name: pool.submit(load_model, name) for name in active}
         try:
@@ -278,11 +267,17 @@ def run(previous, now=None, tracks=True, force_storm=False):
               "extendedIssues": issues if extended else previous.get("extendedIssues", {}),
               "storm": storm_report, "observed": observed}
     try:
-        report["meteogram"] = meteogram.build(loaded, SOURCES, LIMITS, now, N_EXPECTED)
+        report["meteogram"] = meteogram.build(loaded, SOURCES, now, N_EXPECTED)
     except Exception as error:
         report["meteogram"] = None
         issues["Meteogramas"] = str(error)
     report["risk"] = risk.assess(sys.modules[__name__], loaded, now, official, observed)
+    try:
+        report["nowcast"] = nowcast.verify(observed, report.get("meteogram"), now)
+        nowcast.attach(report["risk"], report["nowcast"])
+    except Exception as error:
+        report["nowcast"] = None
+        issues["Verificação (nowcast)"] = str(error)
     report["alerts"] = risk.alerts(sys.modules[__name__], previous.get("risk"), report["risk"])
     report["watch"] = risk.watch(sys.modules[__name__], report["risk"], official, observed, storm_report, now)
     if previous.get("watch", {}).get("active") and report["watch"]["active"]:

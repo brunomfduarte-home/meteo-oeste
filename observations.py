@@ -144,7 +144,9 @@ def collect(get_json, now):
                     "rain_24h": round(sum(last24), 1) if last24 else None,
                     "pressure": latest["pressure"], "temp": latest["temp"], "humidity": latest["humidity"],
                     "max_rain_1h": max(last24) if last24 else None,
-                    "max_wind": max((r["wind"] for r in rows if r["wind"] is not None), default=None)})
+                    "max_wind": max((r["wind"] for r in rows if r["wind"] is not None), default=None),
+                    "temp_max": max((r["temp"] for r in rows if r["temp"] is not None), default=None),
+                    "temp_min": min((r["temp"] for r in rows if r["temp"] is not None), default=None)})
         if len(samples) < VERIFY_STATIONS and sum(r["wind"] is not None for r in rows) >= MIN_HOURS:
             samples.append((s, rows))
     if not out:
@@ -153,7 +155,8 @@ def collect(get_json, now):
     if samples:
         station, rows = samples[0]
         report["history"] = {"station": station["name"], "rows": [
-            {"t": r["t"].isoformat(), "wind": r["wind"], "rain": r["rain"]} for r in rows]}
+            {"t": r["t"].isoformat(), "wind": r["wind"], "rain": r["rain"], "temp": r["temp"],
+             "humidity": r["humidity"], "pressure": r["pressure"]} for r in rows]}
     if samples:
         pairs = [(rows, model_series(get_json, station, now)) for station, rows in samples]
         scores = verify(pairs, now)

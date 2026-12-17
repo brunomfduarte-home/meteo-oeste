@@ -26,7 +26,7 @@ LINE = {0: [120, 120, 120, 160], 1: [200, 150, 0, 255], 2: [200, 95, 0, 255], 3:
 NAME = {0: "Sem aviso meteorológico IPMA", 1: "Amarelo", 2: "Laranja", 3: "Vermelho"}
 ICON = {1: "🟡", 2: "🟠", 3: "🔴"}
 NEAR = ["LRA", "LSB", "STM", "CBR"]
-BASEMAP = "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json"  # CARTO Voyager: estradas, localidades
+BASEMAP = "https://tiles.openfreemap.org/styles/liberty"  # OpenFreeMap (OpenStreetMap), sem chave nem limites
 OPACITY_WARN, OPACITY_NONE = 64, 22  # transparência dos avisos sobre o mapa base (0–255): ~25 % e ~9 %
 WINDOWS = {"Agora": 0, "Próximas 24 h": 24, "Próximas 72 h": 72}
 OFFICIAL = {"yellow": "Amarelo", "orange": "Laranja", "red": "Vermelho"}
@@ -270,7 +270,7 @@ def show(report):
                 if latest else "") + f"{len(pts)} estações até 75 km de Óbidos · toque numa estação para ver todos os "
                "valores · zoom com a roda do rato ou dois dedos."
                + (f" Avisos: {source}, nível mais alto por distrito no período escolhido." if show_warn and source else "")
-               + " Limites: CAOP (Direção-Geral do Território).")
+               + " Limites: CAOP (Direção-Geral do Território). Mapa base: OpenFreeMap © OpenMapTiles, dados © OpenStreetMap.")
     radar()
 
     st.markdown("**Valores observados nas estações IPMA**")

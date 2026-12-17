@@ -224,20 +224,23 @@ def summary_table(report):
     except Exception:
         st.dataframe(df, hide_index=True, width="stretch")
     if now.get("items"):
-        st.markdown(f"**Nowcast · as previsões estão a verificar-se?** · estação IPMA {now['station']} · "
-                    f"{local(now['from'])} → {local(now['to'])}")
+        st.markdown(f"**Nowcast · as previsões estão a verificar-se?** · últimas {now.get('window_h', 6)} h · "
+                    "cada estação comparada com a previsão dos modelos para o seu local")
         st.dataframe(pd.DataFrame([{
+            "Estação": f"{'🌊 ' if c.get('coastal') else '🏞️ '}{c.get('station', now.get('station', ''))}"
+                       + (f" ({c['km']} km)" if c.get("km") is not None else ""),
             "Variável": c["label"], "Observado": f"{c['observed']:g} {c['unit']}",
             "Previsto (mesmas horas)": f"{c['forecast']:g} {c['unit']}",
             "Diferença": f"{'+' if c['diff'] > 0 else ''}{c['diff']:g} {c['unit']}",
             "Estado": f"{STATUS_ICON.get(c['status'], '')} {c['status']}",
-            "Dentro do intervalo dos ensembles": {True: "sim", False: "não", None: "—"}[c["inside"]],
+            "Dentro da dispersão dos modelos": {True: "sim", False: "não", None: "—"}[c["inside"]],
             "Modelo mais próximo do observado": c.get("closest") or "—",
             "Por modelo": " · ".join(f"{k} {x:g}" for k, x in sorted(c["models"].items())) or "—",
-        } for c in now["items"]]), hide_index=True, width="stretch")
-        st.caption("Vento e temperatura: média horária; precipitação: soma. «A verificar-se» = diferença dentro da "
-                   "tolerância (vento ±5 km/h ou 25 %, chuva ±2 mm ou 30 %, temperatura ±1,5 °C). "
-                   "O previsto para horas passadas vem da corrida atual dos modelos.")
+        } for c in sorted(now["items"], key=lambda c: (["wind", "rain", "temp"].index(c["field"]) if c.get("field") in ("wind", "rain", "temp") else 9, not c.get("coastal"), c.get("km") or 0))]),
+            hide_index=True, width="stretch")
+        st.caption("🌊 litoral · 🏞️ interior. Vento e temperatura: média horária; precipitação: soma. "
+                   "«A verificar-se» = diferença dentro da tolerância (vento ±5 km/h ou 25 %, chuva ±2 mm ou 30 %, "
+                   "temperatura ±1,5 °C). O previsto para horas passadas vem da corrida atual dos modelos.")
     else:
         st.caption("Nowcast indisponível nesta análise (sem observações IPMA recentes na estação de referência).")
     links = [m for m in now.get("missing", []) if m.get("link")]

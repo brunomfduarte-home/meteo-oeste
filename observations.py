@@ -20,6 +20,8 @@ OBS_URL = "https://api.ipma.pt/open-data/observation/meteorology/stations/observ
 VERIFY_HOURS = 12
 MIN_HOURS = 6
 VERIFY_STATIONS = 3
+COAST_LON = -9.3   # estações a oeste disto são do litoral (Cabo Carvoeiro, Santa Cruz)
+NOWCAST_COASTAL, NOWCAST_INLAND = 2, 2  # estações usadas no nowcast
 CALM_WIND = 10   # km/h: abaixo disto (e sem chuva) a comparação do vento é pouco informativa
 CALM_RAIN = 1.0  # mm em 12 h
 VERIFY_MODELS = {"ECMWF": "ecmwf_ifs025", "GFS": "ncep_gfs_global", "ICON": "icon_seamless"}
@@ -50,7 +52,7 @@ def stations_near(raw):
         d = km(OBIDOS, (lat, lon))
         if d <= RADIUS_KM:
             out.append({"id": str(props["idEstacao"]), "name": props.get("localEstacao", str(props["idEstacao"])),
-                        "lat": lat, "lon": lon, "km": round(d)})
+                        "lat": lat, "lon": lon, "km": round(d), "coastal": lon <= COAST_LON})
     return sorted(out, key=lambda s: s["km"])
 
 
@@ -70,7 +72,7 @@ def series(obs, station_id):
 def model_series(get_json, station, now):
     url = "https://api.open-meteo.com/v1/forecast?" + urlencode({
         "latitude": station["lat"], "longitude": station["lon"], "models": ",".join(VERIFY_MODELS.values()),
-        "hourly": "wind_speed_10m,precipitation,pressure_msl", "past_days": 1, "forecast_days": 1,
+        "hourly": "wind_speed_10m,precipitation,pressure_msl,temperature_2m", "past_days": 1, "forecast_days": 1,
         "timezone": "GMT"})
     hourly = get_json(url)["hourly"]
     times = [datetime.fromisoformat(t).replace(tzinfo=UTC) for t in hourly["time"]]
@@ -79,8 +81,10 @@ def model_series(get_json, station, now):
         cols = {k: hourly.get(f"{k}_{model}") for k in ("wind_speed_10m", "precipitation", "pressure_msl")}
         if not all(cols.values()):
             continue
+        temp = hourly.get(f"temperature_2m_{model}") or [None] * len(times)
         out[name] = {t: {"wind": cols["wind_speed_10m"][i], "rain": cols["precipitation"][i],
-                         "pressure": cols["pressure_msl"][i]} for i, t in enumerate(times) if t <= now}
+                         "pressure": cols["pressure_msl"][i], "temp": temp[i]}
+                     for i, t in enumerate(times) if t <= now}
     return out
 
 
@@ -151,14 +155,31 @@ def collect(get_json, now):
             samples.append((s, rows))
     if not out:
         raise ValueError("Estações próximas sem observações recentes")
-    report = {"stations": out, "verification": None, "history": None}
+    report = {"stations": out, "verification": None, "history": None, "nowcast_stations": []}
+    # Nowcast: estações do litoral e do interior próximo, cada uma comparada com a previsão no seu local
+    with_data = {s["id"]: s for s in out}
+    coastal = [s for s in stations if s["coastal"] and s["id"] in with_data][:NOWCAST_COASTAL]
+    inland = [s for s in stations if not s["coastal"] and s["id"] in with_data][:NOWCAST_INLAND]
+    cache = {}
+    for s in sorted(coastal + inland, key=lambda s: s["km"]):
+        rows = [r for r in series(obs, s["id"]) if r["t"] > now - timedelta(hours=13)]
+        try:
+            models = cache[s["id"]] = model_series(get_json, s, now)
+        except Exception as error:
+            report.setdefault("nowcast_issues", {})[s["name"]] = str(error)[:120]
+            continue
+        report["nowcast_stations"].append({
+            "name": s["name"], "km": s["km"], "coastal": s["coastal"],
+            "rows": [{"t": r["t"].isoformat(), "wind": r["wind"], "rain": r["rain"], "temp": r["temp"]} for r in rows],
+            "models": {name: {t.isoformat(): v for t, v in m.items() if t > now - timedelta(hours=13)}
+                       for name, m in models.items()}})
     if samples:
         station, rows = samples[0]
         report["history"] = {"station": station["name"], "rows": [
             {"t": r["t"].isoformat(), "wind": r["wind"], "rain": r["rain"], "temp": r["temp"],
              "humidity": r["humidity"], "pressure": r["pressure"]} for r in rows]}
     if samples:
-        pairs = [(rows, model_series(get_json, station, now)) for station, rows in samples]
+        pairs = [(rows, cache.get(station["id"]) or model_series(get_json, station, now)) for station, rows in samples]
         scores = verify(pairs, now)
         since = now - timedelta(hours=VERIFY_HOURS)
         recent = [r for _, rows in samples for r in rows if r["t"] > since]

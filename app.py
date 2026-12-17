@@ -14,6 +14,10 @@ import official as official_mod
 import params
 import ui
 
+if not hasattr(ui, "summary_table"):  # o Streamlit Cloud pode manter em memória uma versão antiga do módulo
+    import importlib
+    importlib.reload(ui)
+
 st.set_page_config(page_title="Meteorologia · SMPC Óbidos", page_icon="🌦️", layout="wide")
 ui.css()
 st.title("🌦️ Meteorologia · SMPC Óbidos")
@@ -229,9 +233,16 @@ def panel():
     active = ui.official(report)
     ui.watch_banner(report)
     st.subheader("📋 Quadro-resumo · previsto e observado")
-    ui.summary_table(report)
+    try:
+        ui.summary_table(report)
+    except Exception as error:  # uma falha no quadro não pode parar o painel
+        st.warning(f"Quadro-resumo indisponível nesta análise ({type(error).__name__}). "
+                   "Os restantes separadores continuam válidos.")
     with st.expander("Detalhe por parâmetro (probabilidades, concordância, critérios IPMA)", expanded=False):
-        ui.cards(report)
+        try:
+            ui.cards(report)
+        except Exception as error:
+            st.warning(f"Detalhe indisponível ({type(error).__name__}).")
 
     ADVICE = {  # efeitos, autoproteção (população), medidas (eventos ao ar livre)
         "Rajada": ("Possíveis quedas de ramos e deslocação de objetos ou estruturas leves.",
@@ -360,8 +371,34 @@ def panel():
         for name in sorted(set(report["issues"]) | set(report.get("extendedIssues", {}))):
             st.warning(f"{name}: dados indisponíveis numa das últimas avaliações; consultar o registo da execução.")
 
+    def channel_message(audience):
+        """Mensagem que os canais de notificação (Telegram / ntfy) publicam: avisos IPMA, PT + EN."""
+        st.subheader("📢 Notificação de avisos · Telegram / ntfy")
+        if warnings is None:
+            st.warning("Avisos IPMA indisponíveis nesta análise: não há mensagem para mostrar.")
+            return
+        items = official_mod.episodes(active)
+        if not items:
+            st.caption("Sem avisos IPMA em vigor ou previstos para Leiria: os canais não publicam nada.")
+            return
+        sent = {(e["phenomenon"], e["level"]) for e in report.get("public_items") or []}
+        for e in items:
+            if (e["phenomenon"], e["level"]) in sent:
+                e["change"] = next(x.get("change") for x in report["public_items"]
+                                   if (x["phenomenon"], x["level"]) == (e["phenomenon"], e["level"]))
+        title, body, _ = official_mod.message(items)
+        st.caption(f"{title} · mesma mensagem nos separadores «Comunicado à população» e «Eventos ao ar livre» · "
+                   + (f"enviada nesta análise: {', '.join(f'{p} {l}' for p, l in sorted(sent))}" if sent else
+                      "nada de novo enviado nesta análise (os canais não repetem o mesmo nível no mesmo período ou dia)"))
+        st.text_area("Mensagem (português e inglês) · validar antes de reenviar", body, height=320,
+                     key=f"channel-{audience}")
+        st.download_button("Descarregar mensagem (.txt)", body, "avisos-meteorologicos-obidos.txt",
+                           key=f"channel-dl-{audience}")
+        st.divider()
+
     for tab, audience in [(public, "população"), (events, "eventos")]:
         with tab:
+            channel_message(audience)
             st.subheader("Picos previstos para as próximas 24 horas")
             options = [r for r in short if r["window"] == "0–24 h" and "value" in r and r["level"] > 0
                        and dt(r["end"]) > datetime.now(timezone.utc)]

@@ -173,3 +173,49 @@ def percentile_rank(value, clima):
         if value <= v1:
             return round(p0 + (p1 - p0) * (value - v0) / (v1 - v0)) if v1 > v0 else p1
     return pts[-1][0]
+
+
+# --- Linguagem da Análise Estratégica Operacional (AEO, Comando Nacional ANEPC) ---
+def dead_moisture(ffmc):
+    """Humidade dos combustíveis finos mortos (%) a partir do FFMC (escala do sistema canadiano)."""
+    if ffmc is None:
+        return None
+    return 147.2 * (101.0 - ffmc) / (59.5 + ffmc)
+
+
+# Secura dos combustíveis finos mortos (classes da AEO; < 8 % acrescentado como "muito elevada")
+SECURA = [(18, "Baixa", "#2e9e4f"), (11, "Moderada", "#f6d21b"), (8, "Elevada", "#f07f13"),
+          (0, "Muito elevada", "#d7263d")]
+
+
+def secura(m):
+    if m is None:
+        return None
+    for limit, name, color in SECURA:
+        if m > limit:
+            return {"nome": name, "cor": color}
+    return {"nome": SECURA[-1][1], "cor": SECURA[-1][2]}
+
+
+# Classes operacionais da AEO (nota técnica), para leitura de produtos PyroCast quando disponíveis
+PROPAGACAO = [(100, "Baixa", "Supressão eficaz com material sapador."),
+              (300, "Moderada", "Supressão eficaz com água."),
+              (1000, "Elevada", "Supressão eficaz com ataque combinado terrestre e aéreo."),
+              (2000, "Muito elevada", "Supressão da cabeça impossível; oportunidades nos flancos."),
+              (4000, "Extrema", "Supressão impossível; estratégia defensiva para pessoas e edificado."),
+              (1e9, "Excecional", "Supressão impossível; potencialmente catastrófico.")]
+INTENSIDADE = [(500, "Baixa", "Fogo de superfície; supressão com material sapador."),
+               (2000, "Moderada", "Fogo de superfície; supressão com meios terrestres."),
+               (4000, "Elevada", "Possível fogo de copas passivo; meios aéreos ligeiros."),
+               (10000, "Muito elevada", "Copas e projeções; meios aéreos pesados."),
+               (30000, "Extrema", "Copas e projeções; só combate indireto."),
+               (1e9, "Excecional", "Supressão impossível.")]
+
+
+def tipologia(wmax, haines, gmax=None):
+    """Tipologia provável do incêndio (indicativa): convectivo, vento ou topográfico."""
+    if haines is not None and haines >= 5:
+        return "Convectivo (atmosfera instável e seca em altitude)"
+    if (wmax is not None and wmax >= 20) or (gmax is not None and gmax >= 40):
+        return "Vento (alinhamento com o vento dominante)"
+    return "Topográfico (encostas e linhas de água conduzem o fogo)"

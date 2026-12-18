@@ -216,17 +216,31 @@ CLIMA_VERSION = 1
 
 
 def climatology():
-    """Percentis locais de FWI e DSR (15 mai–31 out, ERA5-Land, 2001–2025) — Calheiros, Benali et al. (2022)."""
-    fwis, dsrs = [], []
+    """Percentis locais de FWI e DSR (15 mai–31 out, 2001–2025) — Calheiros, Benali et al. (2022).
+
+    ERA5-Land como no estudo; se vier incompleto, usa o ERA5."""
+    problems = []
+    for model in ("era5_land", "era5"):
+        try:
+            return _climatology(model)
+        except Exception as error:  # noqa: BLE001
+            problems.append(f"{model}: {str(error)[:90]}")
+    raise ValueError("; ".join(problems))
+
+
+def _climatology(model):
+    fwis, dsrs, missing = [], [], {}
+    keys = ("temperature_2m", "relative_humidity_2m", "wind_speed_10m", "precipitation")
     for y0 in range(CLIMA_YEARS[0], CLIMA_YEARS[1] + 1, 5):
         y1 = min(y0 + 4, CLIMA_YEARS[1])
         url = "https://archive-api.open-meteo.com/v1/archive?" + urlencode({
-            "latitude": LAT, "longitude": LON, "models": "era5_land", "timezone": "GMT",
+            "latitude": LAT, "longitude": LON, "models": model, "timezone": "GMT",
             "start_date": f"{y0}-01-01", "end_date": f"{y1}-12-31", "wind_speed_unit": "kmh",
-            "hourly": "temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation"})
+            "hourly": ",".join(keys)})
         times, h = fetch(url)
-        series = {"times": times, **{k: h[k] for k in ("temperature_2m", "relative_humidity_2m",
-                                                        "wind_speed_10m", "precipitation")}}
+        for k in keys:
+            missing[k] = missing.get(k, 0) + sum(v is None for v in (h.get(k) or [None] * len(times)))
+        series = {"times": times, **{k: h.get(k) or [None] * len(times) for k in keys}}
         for year in range(y0, y1 + 1):
             first, last = datetime(year, 3, 1).date(), datetime(year, 10, 31).date()
             inputs = daily_inputs_fast(series, first, last)
@@ -239,8 +253,9 @@ def climatology():
         xs = sorted(xs)
         return {f"p{p}": r1(xs[min(len(xs) - 1, int(p / 100 * len(xs)))]) for p in (50, 75, 90, 95, 99)}
     if len(fwis) < 1000:
-        raise ValueError("Climatologia incompleta")
-    return {"version": CLIMA_VERSION, "years": list(CLIMA_YEARS), "n": len(fwis), "source": "ERA5-Land (Open-Meteo)",
+        raise ValueError(f"incompleta ({len(fwis)} dias; valores em falta: {missing})")
+    return {"version": CLIMA_VERSION, "years": list(CLIMA_YEARS), "n": len(fwis),
+            "source": ("ERA5-Land" if model == "era5_land" else "ERA5") + " (Open-Meteo)",
             "fwi": pct(fwis), "dsr": pct(dsrs)}
 
 
@@ -376,7 +391,7 @@ def run(previous=None, now=None):
         try:
             clima = climatology()
         except Exception as error:  # noqa: BLE001
-            clima, issues["Climatologia ERA5-Land"] = None, str(error)[:160]
+            clima, issues["Climatologia"] = None, str(error)[:300]
     if not models:
         raise SystemExit("Nenhum modelo disponível: " + json.dumps(issues, ensure_ascii=False))
     report = {
@@ -386,6 +401,9 @@ def run(previous=None, now=None):
         "daily": summary(models, ens, rcm_days, today), "hourly": hourly(models, now),
     }
     for d in report["daily"]:
+        d["mfino"] = r1(pm.dead_moisture(d.get("ffmc")))
+        d["secura"] = (pm.secura(d["mfino"]) or {}).get("nome")
+        d["tipologia"] = pm.tipologia(d.get("wmax"), d.get("haines"), d.get("gmax"))
         d["dimensao"] = pm.size_potential(d["fwi"])
         d["dimensao_worst"] = pm.size_potential(d["fwi_worst"])
         if clima:

@@ -341,6 +341,80 @@ WORST_LINES = {"Temperatura": [("max", "Mais gravoso · calor (membro mais quent
                "Visibilidade": [("min", "Mais gravoso (menor visibilidade de um membro)")]}
 
 
+HOUR_PARAMS = [  # chave da série, nome, unidade, mais gravoso é o mínimo?, métrica IPMA para a cor
+    ("Rajada", "Rajada", "km/h", False, "Rajada"),
+    ("Vento médio", "Vento médio", "km/h", False, None),
+    ("Chuva 1h", "Chuva em 1 h", "mm", False, "Chuva 1h"),
+    ("Chuva 6h", "Chuva em 6 h", "mm", False, "Chuva 6h"),
+    ("Temperatura", "Temperatura", "°C", None, None),
+    ("CAPE", "Trovoada (energia CAPE)", "J/kg", False, None),
+    ("Visibilidade", "Visibilidade", "m", True, None),
+    ("Ondas", "Ondas (altura significativa)", "m", False, "Agitação Marítima"),
+]
+
+
+def _num(v, unit):
+    if v is None:
+        return "—"
+    nd = 1 if unit in ("mm", "m", "°C") and unit != "m" or (unit == "m" and abs(v) < 100) else 0
+    return f"{round(v, nd) if nd else round(v):g} {unit}".replace(".", ",")
+
+
+def hour_summary(report, i):
+    """Todos os parâmetros numa hora: mais provável (mediana dos ensembles ou dos modelos) e mais gravoso."""
+    mg = report.get("meteogram") or {}
+    det, ens = mg.get("deterministic") or {}, mg.get("ensemble") or {}
+    rows = []
+    for key, name, unit, low, metric in HOUR_PARAMS:
+        b = ens.get(key) or {}
+        models = [s[key][i] for n, s in det.items() if s.get(key) and s[key][i] is not None
+                  and not (key == "Chuva 1h" and n == "ECMWF")]
+        likely = (b.get("p50") or [None] * (i + 1))[i] if b.get("p50") else (
+            float(pd.Series(models).median()) if models else None)
+        if likely is None:
+            continue
+        if low is None:  # temperatura: intervalo provável
+            lo = (b.get("p10") or [None] * (i + 1))[i] if b.get("p10") else (min(models) if models else None)
+            hi = (b.get("p90") or [None] * (i + 1))[i] if b.get("p90") else (max(models) if models else None)
+            worst = f"{_num(lo, '').strip()} a {_num(hi, unit)}" if lo is not None and hi is not None else "—"
+        else:
+            cands = models + [x for x in ((b.get("min" if low else "max") or [None] * (i + 1))[i],) if x is not None]
+            worst = _num((min if low else max)(cands), unit) if cands else "—"
+        lv = params.level(metric, likely) if metric else 0
+        rows.append({"Parâmetro": name, "Mais provável": _num(likely, unit),
+                     "Mais gravoso": worst, "Aviso": f"{ICONS.get(LEVELS[lv], '')} {LEVELS[lv]}" if lv else "—"})
+    return rows
+
+
+def _hour_panel(report, key, unit, i, lines, obs):
+    """Quadro com os valores da hora escolhida no gráfico."""
+    mg = report["meteogram"]
+    t = pd.Timestamp(dt(mg["times"][i])).tz_convert(LISBON)
+    dias = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
+    st.markdown(f"**🕐 {dias[t.weekday()].capitalize()} {t:%d/%m} às {t:%H}h** · valores desta hora")
+    tl = t.tz_localize(None)
+    here = []
+    if not lines.empty:
+        for _, r in lines[lines["t"] == tl].iterrows():
+            here.append({"Série": r["Série"], "Valor": _num(r["v"], unit)})
+    if not obs.empty:
+        o = obs[obs["t"] == tl]
+        if not o.empty:
+            here.append({"Série": o["Série"].iloc[0], "Valor": _num(float(o["v"].iloc[0]), unit)})
+    c1, c2 = st.columns([1, 1.4])
+    with c1:
+        st.caption("Neste gráfico")
+        if here:
+            st.dataframe(pd.DataFrame(here), hide_index=True, width="stretch")
+        else:
+            st.caption("Sem valores nesta hora.")
+    with c2:
+        st.caption("Todos os parâmetros nesta hora (Óbidos)")
+        rows = hour_summary(report, i)
+        if rows:
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+
+
 def _frame(mg, horizon):
     times = pd.to_datetime(mg["times"], utc=True).tz_convert(LISBON).tz_localize(None)
     now = pd.Timestamp(dt(mg["now"])).tz_convert(LISBON).tz_localize(None)
@@ -469,7 +543,31 @@ def meteogram(report, key, title, unit, linked, ref, horizon):
     layers.append(alt.Chart(nowdf).mark_rule(color="#888", strokeDash=[2, 2]).encode(x="t:T"))
     layers.append(alt.Chart(nowdf).mark_text(dy=-6, dx=3, align="left", color="#888").encode(
         x="t:T", y=alt.value(10), text="label:N"))
-    st.altair_chart(alt.layer(*layers).properties(height=280).interactive(bind_y=False), width="stretch", height=330)
+    # tocar/clicar no gráfico: linha vertical na hora escolhida e quadro com os valores dessa hora
+    idx = [i for i in range(len(times)) if keep[i]]
+    hover = pd.DataFrame({"t": [times[i] for i in idx], "i": idx})
+    if not lines.empty:
+        wide = lines.pivot_table(index="t", columns="Série", values="v", aggfunc="first").reset_index()
+        hover = hover.merge(wide, on="t", how="left")
+    if not obs.empty:
+        hover = hover.merge(obs[["t", "v"]].rename(columns={"v": "Observado"}), on="t", how="left")
+    hover["Hora"] = hover["t"].dt.strftime("%d/%m %Hh")
+    cols = [c for c in hover.columns if c not in ("t", "i", "Hora")]
+    pick = alt.selection_point(name="hora", fields=["i"], nearest=True, on="click", empty=False, clear="dblclick")
+    tips = [alt.Tooltip("Hora:N")] + [alt.Tooltip(f"{c}:Q", title=c, format=".1f") for c in cols]
+    layers.append(alt.Chart(hover).mark_point(size=60).encode(
+        x="t:T", y=alt.value(0), opacity=alt.value(0), tooltip=tips).add_params(pick))
+    layers.append(alt.Chart(hover).mark_rule(color="#1f2937", strokeWidth=2).encode(x="t:T").transform_filter(pick))
+    event = st.altair_chart(alt.layer(*layers).properties(height=280).interactive(bind_y=False), width="stretch",
+                            height=330, on_select="rerun", selection_mode=["hora"], key=f"mg_{key}_{horizon}")
+    try:
+        chosen = (event.selection.get("hora") or []) if event else []
+        if chosen and chosen[0].get("i") is not None:
+            _hour_panel(report, key, unit, int(chosen[0]["i"]), lines, obs)
+        else:
+            st.caption("👆 Toque ou clique no gráfico para ver os valores dessa hora (duplo toque para limpar).")
+    except Exception:
+        pass
     note = ("À esquerda de «agora»: observado (cinzento) e previsto para as mesmas horas — se as linhas "
             "coincidem, a previsão está a verificar-se.") if not obs.empty else ""
     if key == "Rajada":

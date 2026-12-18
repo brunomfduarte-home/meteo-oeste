@@ -25,10 +25,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Rede resiliente (git falha depressa e repete)
+        shell: bash
+        run: |
+          # Uma ligação pendurada ao GitHub chegou a bloquear 5 min e fazer falhar o job.
+          # Abaixo de 1 KB/s durante 20 s o git desiste, e o retry.sh tenta de novo.
+          git config --global http.lowSpeedLimit 1000
+          git config --global http.lowSpeedTime 20
       - name: Reanalisar e guardar na branch meteo-data
         id: reanalise
         shell: bash
@@ -37,13 +44,14 @@ jobs:
           TESTAR_ALERTA: ${{ inputs.testar_alerta }}
         run: |
           set -euo pipefail
+          source .github/scripts/retry.sh
           branch=refs/heads/meteo-data
           git config user.name 'SMPC Meteorologia'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           status=0
-          git ls-remote --exit-code origin "$branch" || status=$?
+          RETRY_OK=2 retry git ls-remote --exit-code origin "$branch" || status=$?
           if [ "$status" -eq 0 ]; then
-            git fetch --no-tags origin "$branch"
+            retry git fetch --no-tags origin "$branch"
             git show FETCH_HEAD:snapshot.json > "$RUNNER_TEMP/meteo-previous.json"
           elif [ "$status" -ne 2 ]; then
             exit "$status"
@@ -65,7 +73,7 @@ jobs:
           tree=$(printf '100644 blob %s\tsnapshot.json\n' "$blob" | git mktree)
           # Um único commit sem histórico: evita acumular um commit por hora no repositório.
           commit=$(git commit-tree "$tree" -m "Reanálise meteorológica de Óbidos")
-          git push --force origin "$commit:$branch"
+          retry git push --force origin "$commit:$branch"
       - name: Enviar alertas (ntfy / Telegram)
         if: steps.reanalise.outputs.skip != 'true'
         env:
@@ -82,17 +90,25 @@ jobs:
         run: python notify.py "$RUNNER_TEMP/meteo-snapshot.json"
       - name: Arquivar episódio de aviso (ramo meteo-arquivo)
         if: always() && steps.reanalise.outcome == 'success' && steps.reanalise.outputs.skip != 'true'
+        # O arquivo é secundário: se o GitHub não responder mesmo após as repetições,
+        # fica um aviso e a execução seguinte volta a arquivar o episódio.
+        continue-on-error: true
+        timeout-minutes: 6
         shell: bash
         run: |
           set -euo pipefail
+          source .github/scripts/retry.sh
           snap="$RUNNER_TEMP/meteo-snapshot.json"
           if ! python -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get('archive') else 1)" "$snap"; then
             echo "Sem episódio ativo."; exit 0
           fi
           ab=meteo-arquivo
           wt="$RUNNER_TEMP/arquivo"
-          if git ls-remote --exit-code origin "refs/heads/$ab" > /dev/null; then
-            git fetch --no-tags --depth 1 origin "$ab"
+          status=0
+          RETRY_OK=2 retry git ls-remote --exit-code origin "refs/heads/$ab" > /dev/null || status=$?
+          if [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then exit "$status"; fi
+          if [ "$status" -eq 0 ]; then
+            retry git fetch --no-tags --depth 1 origin "$ab"
             git worktree add --detach "$wt" FETCH_HEAD
           else
             git worktree add --detach "$wt"
@@ -103,4 +119,4 @@ jobs:
           python archive.py "$snap" "$wt"
           git -C "$wt" add -A
           git -C "$wt" commit -q -m "Arquivo de episódio de aviso"
-          git -C "$wt" push -q origin "HEAD:refs/heads/$ab"
+          retry git -C "$wt" push -q origin "HEAD:refs/heads/$ab"

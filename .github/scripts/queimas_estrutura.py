@@ -43,8 +43,21 @@ if not ok:
     print("Mensagem:", text(msg.group(1))[:160] if msg else "—")
     sys.exit(0)
 
-links = sorted({(h, text(t)) for h, t in re.findall(r'<a[^>]+href="([^"#][^"]*\.asp[^"]*)"[^>]*>(.*?)</a>', html, re.S)
-                if "logout" not in h.lower()})
+if "home.asp" not in url:
+    url, html = get(BASE + "home.asp")
+links = {(h, text(t)) for h, t in re.findall(r'<a[^>]+href="([^"#][^"]*)"[^>]*>(.*?)</a>', html, re.S)}
+# menus ASPMaker: AddMenuItem(id, "nome", "texto", "url", ...) ou objetos JSON com "Url"/"Text"
+for m in re.finditer(r'AddMenuItem\(([^)]*)\)', html):
+    parts = re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1))
+    urls = [x for x in parts if ".asp" in x]
+    if urls:
+        links.add((urls[0], text(parts[1] if len(parts) > 1 else parts[0])))
+for t, u in re.findall(r'"Text"\s*:\s*"([^"]*)"[^}]*?"Url"\s*:\s*"([^"]*)"', html):
+    links.add((u.replace("\\/", "/"), text(t)))
+links = sorted(x for x in links if x[0] and "logout" not in x[0].lower() and not x[0].startswith(("http", "mailto", "javascript")))
+scripts = re.findall(r'<script[^>]+src="([^"]+)"', html)
+print("Scripts:", [s_.split("/")[-1][:40] for s_ in scripts][:15])
+print("Tamanho home:", len(html), "· ocorrências 'list.asp':", len(re.findall(r"list\.asp", html)))
 print("Menus / ligações:")
 for h, t in links[:80]:
     print(f"  {t[:50]:50s} -> {h[:90]}")

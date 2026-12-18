@@ -45,6 +45,12 @@ jobs:
             grep -oiE '<(form|input|select|button)[^>]*>' /tmp/p.html | sed -E 's/value="[^"]{20,}"/value="…"/I' | head -40 || true
             grep -oiE '<title>[^<]*' /tmp/p.html | head -2 || true
           done
+      - uses: actions/checkout@v5
+      - name: Estrutura depois de iniciar sessão (só nomes de menus e colunas)
+        env:
+          ICNF_QQ_USER: ${{ secrets.ICNF_QQ_USER }}
+          ICNF_QQ_PASS: ${{ secrets.ICNF_QQ_PASS }}
+        run: python .github/scripts/queimas_estrutura.py
   reanalise:
     runs-on: ubuntu-latest
     # Só a reanálise é serializada; a verificação do painel corre ao lado sem a atrasar.

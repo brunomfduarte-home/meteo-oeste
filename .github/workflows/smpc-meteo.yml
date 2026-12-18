@@ -33,7 +33,7 @@ jobs:
   diagnostico-queimas:
     if: inputs.diagnostico_queimas
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - name: Página de entrada (pública)
         shell: bash

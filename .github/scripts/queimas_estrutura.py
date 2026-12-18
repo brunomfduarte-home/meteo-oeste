@@ -69,16 +69,17 @@ for m in re.finditer(r'([A-Za-z0-9_]+(?:list|view|search|report|summary)\.asp)',
 print("Menus / ligações:")
 for h, t in links[:80]:
     print(f"  {t[:50]:50s} -> {h[:90]}")
-for h, t in links:
-    if "list" in h.lower():
+import csv
+import io
+for h in [x for x in files if x.startswith(("Actividades", "PeriodoCritico"))]:
+    for params in ("?export=csv",):
         try:
-            u, page = get(urljoin(BASE, h))
+            req = Request(urljoin(BASE, h + params), headers={"User-Agent": "SMPC-Obidos-queimas/1.0"})
+            with op.open(req, timeout=150) as r:
+                body = r.read().decode("utf-8-sig", "replace")
         except Exception as error:  # noqa: BLE001
-            print(f"[{h}] erro {type(error).__name__}")
+            print(f"[{h}] CSV erro {type(error).__name__}")
             continue
-        heads = [text(x) for x in re.findall(r"<th[^>]*>(.*?)</th>", page, re.S)]
-        rows = len(re.findall(r"<tr[^>]*data-rowindex|<tr[^>]*class=\"[^\"]*ewTableRow", page))
-        total = re.search(r"(\d+)\s*-\s*(\d+)\s*de\s*(\d+)", text(page))
-        exp = sorted(set(re.findall(r'href="([^"]*export=[a-z]+[^"]*)"', page)))[:6]
-        print(f"[{t[:40]}] {h[:60]} · colunas: {heads[:25]} · linhas na página: {rows}"
-              f" · total: {total.group(3) if total else '?'} · exportações: {[e.split('export=')[1][:12] for e in exp]}")
+        rows = list(csv.reader(io.StringIO(body), delimiter="," if body[:300].count(",") >= body[:300].count(";") else ";"))
+        head = rows[0] if rows else []
+        print(f"[{h}] CSV · {len(rows) - 1} linhas · colunas: {head[:40]}")

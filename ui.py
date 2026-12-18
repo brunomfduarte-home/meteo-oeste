@@ -14,7 +14,7 @@ import events
 import params
 from smpc_meteo import ICONS, LEVELS, LISBON, dt, local
 
-COLORS = {0: "#2e9d5b", 1: "#f2c200", 2: "#f07f13", 3: "#d7263d"}
+COLORS = {0: "#2e9d5b", **params.WARN_COLORS}
 SOFT = {0: "rgba(46,157,91,.12)", 1: "rgba(242,194,0,.16)", 2: "rgba(240,127,19,.18)", 3: "rgba(215,38,61,.18)"}
 NAMES = {0: "Sem aviso meteorológico IPMA", 1: "Amarelo", 2: "Laranja", 3: "Vermelho"}
 LIKELY, WORST, OBS, BAND = "#1e8e3e", "#d7263d", "#212121", "#7fa7d6"
@@ -315,7 +315,7 @@ def week_table(report):
 
     def style(row):
         k = levels[row.name]
-        bg = {1: "#f6d21b", 2: "#f07f13", 3: "#d7263d"}.get(k)  # cores dos avisos IPMA
+        bg = params.WARN_COLORS.get(k)  # cores dos avisos IPMA
         fg = "#ffffff" if k == 3 else "#111111"
         return [f"background-color:{bg};color:{fg};font-weight:700" if bg and c == "Rajada máx." else "" for c in row.index]
     try:
@@ -576,7 +576,7 @@ def watch_banner(report):
     if not w.get("active"):
         html("<span class='chip'>🟢 Vigilância normal · análise de hora a hora</span>")
         return
-    html(f"<span class='chip' style='border-color:#f2c200'>👀 Vigilância reforçada desde {local(w['since'])} · "
+    html(f"<span class='chip' style='border-color:#f6d21b'>👀 Vigilância reforçada desde {local(w['since'])} · "
          f"análise a cada {w['interval_min']} min</span>")
     st.caption("Motivos: " + " · ".join(w["reasons"]))
 

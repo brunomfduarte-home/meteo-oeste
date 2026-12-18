@@ -29,7 +29,7 @@ LISBON = params.LISBON
 ASSETS = Path(__file__).with_name("assets")
 LOGOS = [ASSETS / "logo_smpc.png", ASSETS / "logo_municipio.png"]
 # cores dos avisos como no IPMA (vivas), com texto escuro por cima (branco no vermelho)
-LEVEL_COLOR = {1: "#f6d21b", 2: "#f07f13", 3: "#d7263d"}
+LEVEL_COLOR = params.WARN_COLORS
 LEVEL_TEXT = {0: "#111111", 1: "#111111", 2: "#111111", 3: "#ffffff"}
 LEVEL_BG = {0: "#e8f5e9", 1: "#fff3b0", 2: "#ffd5a8", 3: "#f9c6cc"}  # fundo claro da caixa de estado
 LEVEL_FG = {0: "#2e7d32", 1: "#111111", 2: "#b34700", 3: "#c0182e"}  # título da caixa de estado

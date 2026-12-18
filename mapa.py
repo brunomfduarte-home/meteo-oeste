@@ -17,12 +17,15 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
+import params
 from smpc_meteo import IPMA, LAT, LON, SEA_LAT, SEA_LON, dt, get_json, local
 
 GEO = Path(__file__).with_name("data") / "regiao.geojson"
 LEVEL_N = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
-FILL = {0: [46, 157, 91, 25], 1: [242, 194, 0, 150], 2: [240, 127, 19, 170], 3: [215, 38, 61, 180]}
-LINE = {0: [120, 120, 120, 160], 1: [200, 150, 0, 255], 2: [200, 95, 0, 255], 3: [170, 20, 40, 255]}
+_rgb = lambda h: [int(h[i:i + 2], 16) for i in (1, 3, 5)]
+# cores dos avisos iguais em todo o painel (params.WARN_COLORS); a opacidade é aplicada em cada camada
+FILL = {0: [46, 157, 91, 25], **{k: _rgb(v) + [180] for k, v in params.WARN_COLORS.items()}}
+LINE = {0: [120, 120, 120, 160], **{k: _rgb(v) + [255] for k, v in params.WARN_COLORS.items()}}
 NAME = {0: "Sem aviso meteorológico IPMA", 1: "Amarelo", 2: "Laranja", 3: "Vermelho"}
 ICON = {1: "🟡", 2: "🟠", 3: "🔴"}
 NEAR = ["LRA", "LSB", "STM", "CBR"]

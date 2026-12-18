@@ -20,6 +20,8 @@ from zoneinfo import ZoneInfo
 
 H = timedelta(hours=1)
 LISBON = ZoneInfo("Europe/Lisbon")
+# cores dos avisos (iguais em todo o painel, mapa e relatório): amarelo, laranja, vermelho
+WARN_COLORS = {1: "#f6d21b", 2: "#f07f13", 3: "#d7263d"}
 LEVELS = ["Sem aviso meteorológico IPMA", "Amarelo", "Laranja", "Vermelho"]
 CAPE_MIN = 400      # J/kg: ambiente favorável a convecção (indicativo)
 FOG_VIS = 1000      # m: definição de nevoeiro

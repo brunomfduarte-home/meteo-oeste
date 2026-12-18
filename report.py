@@ -299,17 +299,42 @@ def build_pdf(report, now=None):
             extra = f"⚠ até {_fmt(wr, unit, nd)} · {LEVEL_NAME[_lv(metric, wr)]}"
         return main, extra
 
+    def ipma(day, *phens):
+        """Nível mais alto dos avisos IPMA (Leiria) desse fenómeno que tocam esse dia local."""
+        start = datetime.combine(day, datetime.min.time(), LISBON)
+        end = start + timedelta(days=1)
+        lv = 0
+        for w in warnings:
+            if any(w["phenomenon"].strip().lower().startswith(p) for p in phens) and \
+                    _t(w["start"]) < end and _t(w["end"]) > start:
+                lv = max(lv, params.LEVELS.index(w["level"]) if w["level"] in params.LEVELS else 1)
+        return lv
+
+    def with_ipma(cell, model_lv, ipma_lv):
+        main, extra = cell
+        if ipma_lv > model_lv:
+            worst = extra.split("até ", 1)[1].split(" ·")[0].rstrip(")") if "até " in extra else ""
+            extra = f"Aviso IPMA {LEVEL_NAME[ipma_lv]}" + (f" · até {worst}" if worst else "")
+        return main, extra
+
     rows = [
         ("Chuva no dia", lambda d: rng(d["rain_day"], "mm", "auto"), lambda d: 0),
-        ("Chuva máx. em 1 h", lambda d: rng(d["rain1"], "mm", "auto", "Chuva 1h"), lambda d: _lv("Chuva 1h", d["rain1"][0])),
+        ("Chuva máx. em 1 h",
+         lambda d: with_ipma(rng(d["rain1"], "mm", "auto", "Chuva 1h"), _lv("Chuva 1h", d["rain1"][0]),
+                             ipma(d["date"], "precipita")),
+         lambda d: max(_lv("Chuva 1h", d["rain1"][0]), ipma(d["date"], "precipita"))),
         ("Vento médio máx.", lambda d: rng(d["wind"], "km/h"), lambda d: 0),
-        ("Rajada máx.", lambda d: rng(d["gust"], "km/h", 0, "Rajada"), lambda d: _lv("Rajada", d["gust"][0])),
+        ("Rajada máx.",
+         lambda d: with_ipma(rng(d["gust"], "km/h", 0, "Rajada"), _lv("Rajada", d["gust"][0]), ipma(d["date"], "vento")),
+         lambda d: max(_lv("Rajada", d["gust"][0]), ipma(d["date"], "vento"))),
         ("Trovoada", lambda d: ({0: "Não prevista", 1: "Possível"}.get(d["storm"], "Provável"),
-                                f"(CAPE {_fmt(d['cape'], 'J/kg')})" if d["storm"] and d["cape"] else ""),
-         lambda d: 0),
+                                f"(CAPE {_fmt(d['cape'], 'J/kg')})" if d["storm"] and d["cape"] else "")
+         if not ipma(d["date"], "trovoada") else ("Aviso IPMA", LEVEL_NAME[ipma(d["date"], "trovoada")]),
+         lambda d: ipma(d["date"], "trovoada")),
         ("Temperatura mín. / máx.", lambda d: (f"{_fmt(d['tmin'][0])} / {_fmt(d['tmax'][0], '°C')}",
                                                f"(extremos {_fmt(d['tmin'][1])} / {_fmt(d['tmax'][1], '°C')})"),
-         lambda d: max(_lv("Tempo Quente", d["tmax"][0]), _lv("Tempo Frio", d["tmin"][0]))),
+         lambda d: max(_lv("Tempo Quente", d["tmax"][0]), _lv("Tempo Frio", d["tmin"][0]),
+                       ipma(d["date"], "tempo quente", "tempo frio"))),
     ]
     # cabeçalho das colunas
     c.setFillColor(colors.HexColor(NAVY))
@@ -337,8 +362,8 @@ def build_pdf(report, now=None):
             c.setFont("DVB", 10.5)
             c.drawCentredString(x0 + col_w / 2, y - 4.4 * mm, main)
             if extra:
-                c.setFont("DVB" if extra.startswith("⚠") else "DV", 7.2)
-                c.setFillColor(colors.HexColor(WORST if "até" in extra else "#666666"))
+                c.setFont("DVB" if extra.startswith(("⚠", "Aviso")) else "DV", 7.2)
+                c.setFillColor(colors.HexColor(WORST if ("até" in extra or "IPMA" in extra or k) else "#666666"))
                 c.drawCentredString(x0 + col_w / 2, y - 7.6 * mm, extra)
         c.setStrokeColor(colors.HexColor("#dde3ea"))
         c.setLineWidth(.4)
@@ -347,10 +372,11 @@ def build_pdf(report, now=None):
     c.setFont("DV", 7)
     c.setFillColor(colors.HexColor("#555555"))
     y -= 3.6 * mm
-    c.drawString(M, y, "Cor da célula = nível de aviso IPMA do valor mais provável. ⚠ = o cenário mais gravoso atinge um nível "
-                       "de aviso. Rajada: 70 / 91 / >130 km/h.")
+    c.drawString(M, y, "Cor = nível mais alto entre o valor mais provável e o aviso IPMA do dia. ⚠ = o cenário mais gravoso "
+                       "atinge um nível de aviso.")
     y -= 3.2 * mm
-    c.drawString(M, y, "Chuva em 1 h: 10 / 21 / >40 mm. Trovoada estimada pela energia convectiva (CAPE) com chuva ou rajada nos modelos.")
+    c.drawString(M, y, "Limiares IPMA: rajada 70 / 91 / >130 km/h; chuva em 1 h 10 / 21 / >40 mm. Trovoada estimada pela "
+                       "energia convectiva (CAPE) nos modelos.")
     y -= 4 * mm
 
     # Gráfico

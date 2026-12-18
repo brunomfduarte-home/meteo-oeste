@@ -198,7 +198,7 @@ jobs:
           SMPC_TELEGRAM_TOKEN: ${{ secrets.SMPC_TELEGRAM_TOKEN }}
           SMPC_TELEGRAM_CHAT: ${{ secrets.SMPC_TELEGRAM_CHAT }}
           SMPC_TEST_ALERT: ${{ inputs.testar_alerta }}
-          SMPC_FOGO_URL: ${{ vars.SMPC_FOGO_URL }}
+          SMPC_FOGO_URL: ${{ vars.SMPC_FOGO_URL || 'https://perigo-incendio-smpc-obidos.streamlit.app/' }}
         run: python notify_fogo.py "$RUNNER_TEMP/fogo.json"
   manter-painel:
     # O Streamlit Community Cloud adormece apps sem visitas e mostra um ecrã de "app a dormir".
@@ -230,7 +230,7 @@ jobs:
         continue-on-error: true
         shell: bash
         env:
-          FOGO_URL: ${{ vars.SMPC_FOGO_URL }}
+          FOGO_URL: ${{ vars.SMPC_FOGO_URL || 'https://perigo-incendio-smpc-obidos.streamlit.app/' }}
         run: |
           pip install -q playwright
           python -m playwright install --with-deps chromium > /dev/null

@@ -143,3 +143,33 @@ PROIBIDO = ("PROIBIDAS queimas de amontoados, queimadas e fogueiras de recreio. 
             "tapa-chamas; máquinas agrícolas e florestais apenas do pôr do sol às 11 h; motorroçadoras com "
             "cabeças metálicas proibidas.")
 USO_FOGO = {1: PERMITIDO, 2: PERMITIDO, 3: PERMITIDO, 4: PROIBIDO, 5: PROIBIDO}
+
+
+# Fernandes, P.M. (2019). Variation in the Canadian Fire Weather Index thresholds for increasingly
+# larger fires in Portugal. Forests 10(10), 838. Limiares de FWI (probabilidade 0,5) do distrito de Leiria
+# a partir dos quais um incêndio tende a atingir cada dimensão.
+LEIRIA_SIZE = [(27.6, "≥ 1 ha"), (43.5, "≥ 10 ha"), (50.9, "≥ 100 ha"), (56.3, "≥ 500 ha"), (58.3, "≥ 1000 ha")]
+REF_FERNANDES = "Fernandes (2019), Forests 10:838 — limiares de FWI do distrito de Leiria"
+REF_CALHEIROS = ("Calheiros, Benali et al. (2022), NHESS 22:4019 — o percentil 90 do DSR local identifica os dias "
+                 "de meteorologia extrema associados à maior parte da área ardida")
+
+
+def size_potential(value):
+    """Dimensão que um incêndio tende a atingir com este FWI (Fernandes, 2019, Leiria)."""
+    if value is None:
+        return None
+    reached = [label for limit, label in LEIRIA_SIZE if value >= limit]
+    return reached[-1] if reached else "< 1 ha"
+
+
+def percentile_rank(value, clima):
+    """Percentil aproximado de um valor face à climatologia local (15 mai–31 out)."""
+    if value is None or not clima:
+        return None
+    pts = sorted((int(k[1:]), v) for k, v in clima.items() if k.startswith("p"))
+    if value <= pts[0][1]:
+        return pts[0][0] if value >= pts[0][1] else None
+    for (p0, v0), (p1, v1) in zip(pts, pts[1:]):
+        if value <= v1:
+            return round(p0 + (p1 - p0) * (value - v0) / (v1 - v0)) if v1 > v0 else p1
+    return pts[-1][0]

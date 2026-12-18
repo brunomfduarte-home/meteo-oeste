@@ -23,6 +23,8 @@ import observations
 import pirometeo as pm
 from smpc_meteo import LAT, LISBON, LON, dt, get_json
 
+_default_get = get_json
+
 UTC = timezone.utc
 DET = {"ECMWF": "ecmwf_ifs025", "GFS": "ncep_gfs_global", "ICON": "icon_seamless",
        "Météo-France": "meteofrance_seamless"}
@@ -41,12 +43,28 @@ OBIDOS = "1012"
 APP_URL = "https://meteo-oeste-smpc-obidos.streamlit.app/"
 
 
+def get_long(url, timeout=60):
+    from urllib.request import Request, urlopen
+    if get_json is not _default_get:  # testes
+        return get_json(url)
+    with urlopen(Request(url, headers={"User-Agent": "SMPC-Obidos-fogo/1.0"}), timeout=timeout) as r:
+        return json.load(r)
+
+
 def r1(v):
     return None if v is None else round(v, 1)
 
 
 def fetch(url):
-    data = get_json(url)
+    data = None
+    for attempt in range(2):  # pedidos longos (92 dias de arranque) podem exceder o tempo uma vez
+        try:
+            data = get_long(url)
+            break
+        except Exception:  # noqa: BLE001
+            if attempt:
+                raise
+    data = data or {}
     hourly = data["hourly"]
     times = [dt(t) for t in hourly["time"]]
     if not times or sorted(times) != times:
@@ -193,6 +211,56 @@ def observed(now):
     return out
 
 
+CLIMA_YEARS = (2001, 2025)
+CLIMA_VERSION = 1
+
+
+def climatology():
+    """Percentis locais de FWI e DSR (15 mai–31 out, ERA5-Land, 2001–2025) — Calheiros, Benali et al. (2022)."""
+    fwis, dsrs = [], []
+    for y0 in range(CLIMA_YEARS[0], CLIMA_YEARS[1] + 1, 5):
+        y1 = min(y0 + 4, CLIMA_YEARS[1])
+        url = "https://archive-api.open-meteo.com/v1/archive?" + urlencode({
+            "latitude": LAT, "longitude": LON, "models": "era5_land", "timezone": "GMT",
+            "start_date": f"{y0}-01-01", "end_date": f"{y1}-12-31", "wind_speed_unit": "kmh",
+            "hourly": "temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation"})
+        times, h = fetch(url)
+        series = {"times": times, **{k: h[k] for k in ("temperature_2m", "relative_humidity_2m",
+                                                        "wind_speed_10m", "precipitation")}}
+        for year in range(y0, y1 + 1):
+            first, last = datetime(year, 3, 1).date(), datetime(year, 10, 31).date()
+            inputs = daily_inputs_fast(series, first, last)
+            for inp, st in zip(inputs, fwi.run(inputs)):
+                if st and (inp["date"].month, inp["date"].day) >= (5, 15):
+                    fwis.append(st["fwi"])
+                    dsrs.append(st["dsr"])
+
+    def pct(xs):
+        xs = sorted(xs)
+        return {f"p{p}": r1(xs[min(len(xs) - 1, int(p / 100 * len(xs)))]) for p in (50, 75, 90, 95, 99)}
+    if len(fwis) < 1000:
+        raise ValueError("Climatologia incompleta")
+    return {"version": CLIMA_VERSION, "years": list(CLIMA_YEARS), "n": len(fwis), "source": "ERA5-Land (Open-Meteo)",
+            "fwi": pct(fwis), "dsr": pct(dsrs)}
+
+
+def daily_inputs_fast(series, first, last):
+    """Entradas diárias do FWI (só 12 UTC e chuva 24 h), indexadas por hora — para séries longas."""
+    idx = {t: i for i, t in enumerate(series["times"])}
+    out, d = [], first
+    while d <= last:
+        noon = datetime(d.year, d.month, d.day, 12, tzinfo=UTC)
+        i = idx.get(noon)
+        if i is None or i < 24:
+            out.append({"date": d, "t": None, "h": None, "w": None, "r": None})
+        else:
+            rain = [x for x in series["precipitation"][i - 23:i + 1] if x is not None]
+            out.append({"date": d, "t": series["temperature_2m"][i], "h": series["relative_humidity_2m"][i],
+                        "w": series["wind_speed_10m"][i], "r": sum(rain) if len(rain) >= 20 else None})
+        d += timedelta(days=1)
+    return out
+
+
 def summary(models, ens, rcm_days, today):
     out = []
     for d in range(HORIZON):
@@ -268,7 +336,9 @@ def alerts(report, previous):
             keys.add(key)
             if key not in sent:
                 new.append(f"{label}: FWI {d['fwi']:g} ({pm.CLASS_NAMES[d['classe']]}), até {d['fwi_worst']:g}. "
-                           f"Humidade mín. {d['hmin']:g} %, rajada até {d['gmax']:g} km/h.")
+                           f"Humidade mín. {d['hmin']:g} %, rajada até {d['gmax']:g} km/h. "
+                           f"Potencial: incêndios {d.get('dimensao') or '—'}"
+                           + (" · DIA EXTREMO (DSR ≥ P90 local)." if d.get("extremo") else "."))
     keep = sorted(k for k in sent | keys if k[0] >= report["daily"][0]["date"]) if report["daily"] else []
     return new, [list(k) for k in keep]
 
@@ -301,14 +371,27 @@ def run(previous=None, now=None):
         obs = observed(now)
     except Exception as error:  # noqa: BLE001
         obs, issues["IPMA observações"] = [], str(error)[:160]
+    clima = (previous or {}).get("clima")
+    if not clima or clima.get("version") != CLIMA_VERSION:
+        try:
+            clima = climatology()
+        except Exception as error:  # noqa: BLE001
+            clima, issues["Climatologia ERA5-Land"] = None, str(error)[:160]
     if not models:
         raise SystemExit("Nenhum modelo disponível: " + json.dumps(issues, ensure_ascii=False))
     report = {
         "generatedAt": now.isoformat(), "today": today.isoformat(), "issues": issues,
-        "rcm": rcm_days, "ensemble": ens, "observed": obs,
+        "rcm": rcm_days, "ensemble": ens, "observed": obs, "clima": clima,
         "models": {n: {"days": m["days"][-(HORIZON + 30):]} for n, m in models.items()},  # 30 dias de tendência
         "daily": summary(models, ens, rcm_days, today), "hourly": hourly(models, now),
     }
+    for d in report["daily"]:
+        d["dimensao"] = pm.size_potential(d["fwi"])
+        d["dimensao_worst"] = pm.size_potential(d["fwi_worst"])
+        if clima:
+            d["fwi_pct"] = pm.percentile_rank(d["fwi"], clima["fwi"])
+            d["dsr_pct"] = pm.percentile_rank(d["dsr"], clima["dsr"])
+            d["extremo"] = d["dsr"] is not None and d["dsr"] >= clima["dsr"]["p90"]
     report["alerts"], report["notified"] = alerts(report, previous)
     return report
 

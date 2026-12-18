@@ -25,6 +25,26 @@ WARN_URL = "https://www.ipma.pt/pt/otempo/prev-sam/"
 L_BAND = "Intervalo provável (80 % dos membros)"
 L_LIKELY = "Mais provável (mediana dos ensembles)"
 L_LIKELY_DET = "Mais provável (mediana dos modelos)"
+# eixo do tempo: 00h (com a data por baixo), 06h, 12h, 18h
+HOUR_LABEL = ("hours(datum.value) == 0 ? timeFormat(datum.value, '%d/%m 00h') : "
+              "hours(datum.value) == 12 ? '12h' : ''")
+
+
+def day_lines(t0, t1):
+    """Linhas verticais à meia-noite (hora local) a separar os dias."""
+    days = pd.date_range(pd.Timestamp(t0).ceil("D"), pd.Timestamp(t1), freq="D")
+    return alt.Chart(pd.DataFrame({"t": days})).mark_rule(color="#8a8a8a", strokeWidth=1, opacity=.55).encode(x="t:T")
+
+
+def time_axis(t0, t1, title=None):
+    """Eixo do tempo: marcas de 6 em 6 h, com texto às 00h (com a data) e às 12h (hora local)."""
+    t = pd.Timestamp(t0).ceil("6h")
+    values = []
+    while t <= pd.Timestamp(t1):
+        values.append(alt.DateTime(year=t.year, month=t.month, date=t.day, hours=t.hour))
+        t += pd.Timedelta(hours=6)
+    return alt.Axis(values=values, labelAngle=0, labelOverlap=True, labelFontSize=10, labelExpr=HOUR_LABEL,
+                    title=title)
 STATUS_ICON = {"a verificar-se": "✅", "acima do previsto": "🔺", "abaixo do previsto": "🔻"}
 
 CSS = """
@@ -250,6 +270,63 @@ def summary_table(report):
             c.link_button(f"Confirmar {m['metric'].lower()}", m["link"])
 
 
+# ---------------------------------------------------------------- antevisão a 7 dias
+
+def week_table(report):
+    """Antevisão a 7 dias: valor mais provável e mais gravoso por dia, com a confiança."""
+    import report as report_pdf  # mesmo cálculo do relatório executivo
+    days = report_pdf.daily(report, None, 7)
+    if not days:
+        st.caption("Antevisão indisponível nesta análise.")
+        return
+    warnings = report.get("warnings") or []
+
+    def ipma_wind(day):
+        lv = 0
+        for w in warnings:
+            if w["phenomenon"].strip().lower().startswith("vento"):
+                a, b = dt(w["start"]).astimezone(LISBON).date(), dt(w["end"]).astimezone(LISBON).date()
+                if a <= day <= b:
+                    lv = max(lv, LEVELS.index(w["level"]) if w["level"] in LEVELS else 1)
+        return lv
+
+    def pair(p, unit, nd=0):
+        lk, wr = p
+        if lk is None:
+            return "—"
+        f = lambda v: f"{round(v, nd) if nd else round(v):g}".replace(".", ",")
+        return f"{f(lk)} {unit}" + (f" (até {f(wr)})" if wr is not None and round(wr, nd) > round(lk, nd) else "")
+
+    rows, levels = [], []
+    for d in days:
+        lv = max(params.level("Rajada", d["gust"][0]) if d["gust"][0] is not None else 0, ipma_wind(d["date"]))
+        levels.append(lv)
+        rows.append({
+            "Dia": f"{d['label']} {d['date']:%d/%m}",
+            "Chuva no dia": pair(d["rain_day"], "mm", 1 if (d["rain_day"][1] or 0) < 10 else 0),
+            "Rajada máx.": pair(d["gust"], "km/h"),
+            "Vento médio máx.": pair(d["wind"], "km/h"),
+            "Temp. mín. / máx.": (f"{round(d['tmin'][0]):g} / {round(d['tmax'][0]):g} °C"
+                                  if d["tmin"][0] is not None and d["tmax"][0] is not None else "—"),
+            "Trovoada": {0: "—", 1: "possível"}.get(d["storm"], "provável"),
+            "Confiança": {"alta": "🟢 alta", "média": "🟡 média", "baixa": "🔴 baixa"}[d["confidence"]],
+        })
+    df = pd.DataFrame(rows)
+
+    def style(row):
+        k = levels[row.name]
+        bg = {1: "#f6d21b", 2: "#f07f13", 3: "#d7263d"}.get(k)  # cores dos avisos IPMA
+        fg = "#ffffff" if k == 3 else "#111111"
+        return [f"background-color:{bg};color:{fg};font-weight:700" if bg and c == "Rajada máx." else "" for c in row.index]
+    try:
+        st.dataframe(df.style.apply(style, axis=1), hide_index=True, width="stretch")
+    except Exception:
+        st.dataframe(df, hide_index=True, width="stretch")
+    st.caption("Valor mais provável e, entre parênteses, o mais gravoso. Rajada a cor quando o valor mais provável ou o "
+               "aviso IPMA desse dia atingem um nível de aviso. A confiança diminui com o prazo e com o desacordo entre "
+               "os modelos.")
+
+
 # ---------------------------------------------------------------- meteogramas
 
 OBS_FIELD = {"Vento médio": ("wind", "raw", "vento médio"), "Rajada": ("wind", "raw", "vento médio, sem rajadas"),
@@ -356,7 +433,8 @@ def meteogram(report, key, title, unit, linked, ref, horizon):
     color = alt.Color("Série:N", scale=alt.Scale(domain=names, range=[palette[n] for n in names]),
                       legend=alt.Legend(orient="bottom", title=None, columns=2, labelLimit=360, symbolType="stroke",
                                          symbolStrokeWidth=4, symbolSize=300, symbolOpacity=1, labelFontSize=12))
-    x = alt.X("t:T", title=None, axis=alt.Axis(format="%d/%m %Hh", labelAngle=0, tickCount=8))
+    t_all = pd.concat([df["t"] for df in (area, lines, obs) if not df.empty])
+    x = alt.X("t:T", title=None, axis=time_axis(t_all.min(), t_all.max()))
     layers = []
     if not area.empty:
         layers.append(alt.Chart(area).mark_area(opacity=.3).encode(
@@ -382,6 +460,7 @@ def meteogram(report, key, title, unit, linked, ref, horizon):
         layers.append(alt.Chart(rule).mark_rule(color=c, strokeWidth=2).encode(y=alt.Y("y:Q", scale=yscale)))
         layers.append(alt.Chart(rule).mark_text(align="left", dx=4, dy=-7, color=c, fontWeight="bold").encode(
             x=alt.value(0), y=alt.Y("y:Q", scale=yscale), text="label:N"))
+    layers.insert(0, day_lines(t_all.min(), t_all.max()))
     nowdf = pd.DataFrame({"t": [now], "label": ["agora"]})
     layers.append(alt.Chart(nowdf).mark_rule(color="#888", strokeDash=[2, 2]).encode(x="t:T"))
     layers.append(alt.Chart(nowdf).mark_text(dy=-6, dx=3, align="left", color="#888").encode(
@@ -417,13 +496,14 @@ def probability_chart(report, key, horizon):
         st.caption("Probabilidade de atingir o limiar Amarelo inferior a 5 % em todo o período.")
         return
     chart = alt.Chart(df).mark_area(opacity=.55, interpolate="monotone").encode(
-        x=alt.X("t:T", title=None, axis=alt.Axis(format="%d/%m %Hh", labelAngle=0)),
+        x=alt.X("t:T", title=None, axis=time_axis(df["t"].min(), df["t"].max())),
         y=alt.Y("p:Q", title="Probabilidade", axis=alt.Axis(format="%", tickCount=4), scale=alt.Scale(domain=[0, 1]),
                 stack=None),
         color=alt.Color("Nível:N", scale=alt.Scale(domain=[f"≥ {LEVELS[k]}" for k in (1, 2, 3)],
                                                    range=[COLORS[1], COLORS[2], COLORS[3]]),
                         legend=alt.Legend(orient="bottom", title="Probabilidade de atingir o nível IPMA")),
         tooltip=["Nível:N", alt.Tooltip("t:T", format="%d/%m %H:%M"), alt.Tooltip("p:Q", format=".0%")])
+    chart = alt.layer(day_lines(df["t"].min(), df["t"].max()), chart)
     st.altair_chart(chart.properties(height=150), width="stretch", height=200)
 
 

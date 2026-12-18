@@ -58,8 +58,8 @@ def _fmt(v, unit="", nd=0):
     return f"{v:g}{(' ' + unit) if unit else ''}".replace(".", ",")
 
 
-def daily(report, now=None):
-    """Valores por dia local (hoje a partir de agora, amanhã, depois de amanhã)."""
+def daily(report, now=None, ndays=3):
+    """Valores por dia local (hoje a partir de agora, amanhã, ...), para ndays dias."""
     mg = report.get("meteogram") or {}
     if not mg.get("times"):
         return []
@@ -69,7 +69,7 @@ def daily(report, now=None):
     ens = mg.get("ensemble") or {}
     today = now.astimezone(LISBON).date()
     out = []
-    for d in range(3):
+    for d in range(ndays):
         day = today + timedelta(days=d)
         idx = [i for i, t in enumerate(times) if t.astimezone(LISBON).date() == day and t >= now - timedelta(hours=1)]
         if not idx:
@@ -119,7 +119,15 @@ def daily(report, now=None):
                 storm += 1
         cape_max = max((v for v in per_model("CAPE", max).values()), default=None)
         label = "Hoje" if d == 0 else "Amanhã" if d == 1 else DAYS_PT[day.weekday()].capitalize()
+        spread = (gust[1] - gust[0]) if gust[0] is not None and gust[1] is not None else None
+        n_src = len(per_model("Rajada", max)) + (1 if band("Rajada", "p50", max) is not None else 0)
+        conf = "alta" if d <= 2 else "média" if d <= 4 else "baixa"
+        if spread is not None and spread > 25 and conf != "baixa":
+            conf = "média" if conf == "alta" else "baixa"
+        if n_src < 2:
+            conf = "baixa"
         out.append({"label": label, "date": day, "from_now": d == 0, "rain_day": rain_day, "rain1": rain1,
+                    "confidence": conf,
                     "rain6": rain6, "wind": wind, "gust": gust, "tmax": tmax, "tmin": tmin,
                     "storm": storm, "cape": cape_max})
     return out
@@ -148,7 +156,7 @@ def _chart(report, now):
 
     font = font_manager.FontProperties(fname=str(Path(matplotlib.get_data_path()) / "fonts/ttf/DejaVuSans.ttf"))
     plt.rcParams.update({"font.family": font.get_name(), "font.size": 7.5})
-    fig, axes = plt.subplots(1, 3, figsize=(7.4, 2.4), dpi=200)
+    fig, axes = plt.subplots(1, 3, figsize=(7.4, 2.05), dpi=200)
     panels = [("Rajada", "Rajada (km/h)", (), [70, 91, 130]), ("Chuva 1h", "Chuva em 1 h (mm)", ("ECMWF",), [10, 21, 40]),
               ("Temperatura", "Temperatura (°C)", (), [])]
     for ax, (key, title, skip, thr) in zip(axes, panels):
@@ -164,9 +172,14 @@ def _chart(report, now):
             if top >= 0.7 * lim:
                 ax.axhline(lim, color=["#e0b400", "#e67e22", "#c0392b"][k - 1], lw=.8)
         ax.set_title(title, fontsize=8, color=NAVY, loc="left", fontweight="bold")
-        ax.xaxis.set_major_locator(mdates.DayLocator())
-        ax.xaxis.set_major_formatter(mdates.DateFormatter("%d/%m"))
+        # horas: 00h (com a data), 06h, 12h, 18h
+        ax.xaxis.set_major_locator(mdates.HourLocator(byhour=[0]))
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("00h\n%d/%m"))
         ax.xaxis.set_minor_locator(mdates.HourLocator(byhour=[6, 12, 18]))
+        ax.xaxis.set_minor_formatter(mdates.DateFormatter("%Hh\n"))
+        ax.tick_params(axis="x", which="major", labelsize=5.3, length=4, pad=2)
+        ax.tick_params(axis="x", which="minor", labelsize=5.3, length=2, pad=2, colors="#555555")
+        ax.grid(axis="x", which="major", lw=.4, alpha=.6)
         ax.grid(axis="y", lw=.3, alpha=.5)
         ax.spines[["top", "right"]].set_visible(False)
         if key != "Temperatura":
@@ -220,7 +233,7 @@ def build_pdf(report, now=None):
     y = H - M - logo_h - 8 * mm
     c.setFillColor(colors.HexColor(NAVY))
     c.setFont("DVB", 16)
-    c.drawString(M, y, "Previsão meteorológica · próximos 3 dias")
+    c.drawString(M, y, "Previsão meteorológica · 3 dias e antevisão a 7 dias")
     c.setFont("DV", 9)
     c.setFillColor(colors.HexColor("#444444"))
     c.drawString(M, y - 5 * mm, "Serviço Municipal de Proteção Civil de Óbidos · Relatório executivo")
@@ -285,7 +298,7 @@ def build_pdf(report, now=None):
     y -= 3 * mm
     label_w = 44 * mm
     col_w = (W - 2 * M - label_w) / max(len(days), 1)
-    row_h = 9.2 * mm
+    row_h = 8.3 * mm
 
     def rng(pair, unit, nd=0, metric=None):
         lk, wr = pair
@@ -390,6 +403,51 @@ def build_pdf(report, now=None):
     except Exception:
         pass
 
+    # Antevisão a 7 dias
+    week = daily(report, now, 7)
+    if week:
+        c.setFont("DVB", 9.5)
+        c.setFillColor(colors.HexColor(NAVY))
+        c.drawString(M, y, "Antevisão a 7 dias (valor mais provável; a confiança diminui com o prazo)")
+        y -= 2.5 * mm
+        lw = 34 * mm
+        cw = (W - 2 * M - lw) / len(week)
+        rh = 5.3 * mm
+        c.setFillColor(colors.HexColor(NAVY))
+        c.rect(M, y - 5.4 * mm, W - 2 * M, 5.4 * mm, stroke=0, fill=1)
+        c.setFillColor(colors.white)
+        c.setFont("DVB", 7.6)
+        for j, d in enumerate(week):
+            c.drawCentredString(M + lw + j * cw + cw / 2, y - 3.8 * mm,
+                                f"{DAYS_PT[d['date'].weekday()][:3].capitalize()} {d['date']:%d/%m}")
+        y -= 5.4 * mm
+        week_rows = [
+            ("Chuva no dia (mm)", lambda d: _fmt(d["rain_day"][0], "", 1 if (d["rain_day"][0] or 0) < 10 else 0), lambda d: 0),
+            ("Rajada máx. (km/h)", lambda d: _fmt(d["gust"][0]), lambda d: max(_lv("Rajada", d["gust"][0]), ipma(d["date"], "vento"))),
+            ("Temp. mín./máx. (°C)", lambda d: f"{_fmt(d['tmin'][0])} / {_fmt(d['tmax'][0])}", lambda d: 0),
+            ("Trovoada", lambda d: {0: "—", 1: "possível"}.get(d["storm"], "provável"), lambda d: 0),
+            ("Confiança", lambda d: d["confidence"], lambda d: 0),
+        ]
+        for r, (name, value, level) in enumerate(week_rows):
+            c.setFillColor(colors.HexColor("#f5f7fa" if r % 2 else "#ffffff"))
+            c.rect(M, y - rh, W - 2 * M, rh, stroke=0, fill=1)
+            c.setFillColor(colors.HexColor("#222222"))
+            c.setFont("DVB", 7.8)
+            c.drawString(M + 2 * mm, y - rh / 2 - 1 * mm, name)
+            for j, d in enumerate(week):
+                k = level(d)
+                x0 = M + lw + j * cw
+                if k:
+                    c.setFillColor(colors.HexColor(LEVEL_BG[k]))
+                    c.rect(x0, y - rh, cw, rh, stroke=0, fill=1)
+                txt = value(d)
+                conf_col = {"alta": "#2e7d32", "média": "#8a6d00", "baixa": "#b71c1c"}.get(txt)
+                c.setFillColor(colors.HexColor(LEVEL_FG[k] if k else conf_col or "#111111"))
+                c.setFont("DVB" if k or conf_col else "DV", 8.3)
+                c.drawCentredString(x0 + cw / 2, y - rh / 2 - 1.1 * mm, txt)
+            y -= rh
+        y -= 4.5 * mm
+
     # Medidas
     c.setFont("DVB", 9.5)
     c.setFillColor(colors.HexColor(NAVY))
@@ -401,9 +459,9 @@ def build_pdf(report, now=None):
             if i.get("level") and i["metric"] in ADVICE]
     acts += [ADVICE["Agitação Marítima"]] if any("agita" in w["phenomenon"].lower() for w in warnings) and \
         ADVICE["Agitação Marítima"] not in acts else []
-    for a in (acts or ["Sem medidas especiais: manter a vigilância habitual e acompanhar os avisos do IPMA."])[:4]:
+    for a in (acts or ["Sem medidas especiais: manter a vigilância habitual e acompanhar os avisos do IPMA."])[:3]:
         c.drawString(M + 2 * mm, y, "• " + a)
-        y -= 4.4 * mm
+        y -= 4.2 * mm
 
     # Nowcast e rodapé
     now_items = (report.get("nowcast") or {}).get("items") or []

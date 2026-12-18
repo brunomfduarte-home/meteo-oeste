@@ -172,14 +172,14 @@ def _chart(report, now):
             if top >= 0.7 * lim:
                 ax.axhline(lim, color=["#e0b400", "#e67e22", "#c0392b"][k - 1], lw=.8)
         ax.set_title(title, fontsize=8, color=NAVY, loc="left", fontweight="bold")
-        # horas: 00h (com a data), 06h, 12h, 18h
+        # horas: 00h (com a data e linha a separar os dias) e 12h
         ax.xaxis.set_major_locator(mdates.HourLocator(byhour=[0]))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("00h\n%d/%m"))
-        ax.xaxis.set_minor_locator(mdates.HourLocator(byhour=[6, 12, 18]))
+        ax.xaxis.set_minor_locator(mdates.HourLocator(byhour=[12]))
         ax.xaxis.set_minor_formatter(mdates.DateFormatter("%Hh\n"))
         ax.tick_params(axis="x", which="major", labelsize=5.3, length=4, pad=2)
         ax.tick_params(axis="x", which="minor", labelsize=5.3, length=2, pad=2, colors="#555555")
-        ax.grid(axis="x", which="major", lw=.4, alpha=.6)
+        ax.grid(axis="x", which="major", color="#8a8a8a", lw=.8, alpha=.7)  # linha a separar os dias
         ax.grid(axis="y", lw=.3, alpha=.5)
         ax.spines[["top", "right"]].set_visible(False)
         if key != "Temperatura":

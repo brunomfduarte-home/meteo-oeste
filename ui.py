@@ -26,11 +26,18 @@ L_BAND = "Intervalo provável (80 % dos membros)"
 L_LIKELY = "Mais provável (mediana dos ensembles)"
 L_LIKELY_DET = "Mais provável (mediana dos modelos)"
 # eixo do tempo: 00h (com a data por baixo), 06h, 12h, 18h
-HOUR_LABEL = ("hours(datum.value) == 0 ? timeFormat(datum.value, '%d/%m %Hh') : timeFormat(datum.value, '%Hh')")
+HOUR_LABEL = ("hours(datum.value) == 0 ? timeFormat(datum.value, '%d/%m 00h') : "
+              "hours(datum.value) == 12 ? '12h' : ''")
+
+
+def day_lines(t0, t1):
+    """Linhas verticais à meia-noite (hora local) a separar os dias."""
+    days = pd.date_range(pd.Timestamp(t0).ceil("D"), pd.Timestamp(t1), freq="D")
+    return alt.Chart(pd.DataFrame({"t": days})).mark_rule(color="#8a8a8a", strokeWidth=1, opacity=.55).encode(x="t:T")
 
 
 def time_axis(t0, t1, title=None):
-    """Eixo do tempo com marcas às 00h, 06h, 12h e 18h (hora local)."""
+    """Eixo do tempo: marcas de 6 em 6 h, com texto às 00h (com a data) e às 12h (hora local)."""
     t = pd.Timestamp(t0).ceil("6h")
     values = []
     while t <= pd.Timestamp(t1):
@@ -452,6 +459,7 @@ def meteogram(report, key, title, unit, linked, ref, horizon):
         layers.append(alt.Chart(rule).mark_rule(color=c, strokeWidth=2).encode(y=alt.Y("y:Q", scale=yscale)))
         layers.append(alt.Chart(rule).mark_text(align="left", dx=4, dy=-7, color=c, fontWeight="bold").encode(
             x=alt.value(0), y=alt.Y("y:Q", scale=yscale), text="label:N"))
+    layers.insert(0, day_lines(t_all.min(), t_all.max()))
     nowdf = pd.DataFrame({"t": [now], "label": ["agora"]})
     layers.append(alt.Chart(nowdf).mark_rule(color="#888", strokeDash=[2, 2]).encode(x="t:T"))
     layers.append(alt.Chart(nowdf).mark_text(dy=-6, dx=3, align="left", color="#888").encode(
@@ -494,6 +502,7 @@ def probability_chart(report, key, horizon):
                                                    range=[COLORS[1], COLORS[2], COLORS[3]]),
                         legend=alt.Legend(orient="bottom", title="Probabilidade de atingir o nível IPMA")),
         tooltip=["Nível:N", alt.Tooltip("t:T", format="%d/%m %H:%M"), alt.Tooltip("p:Q", format=".0%")])
+    chart = alt.layer(day_lines(df["t"].min(), df["t"].max()), chart)
     st.altair_chart(chart.properties(height=150), width="stretch", height=200)
 
 

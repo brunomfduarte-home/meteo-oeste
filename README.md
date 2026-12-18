@@ -22,7 +22,7 @@ Nos gráficos: **verde = mais provável**, **vermelho tracejado = mais gravoso**
 
 ## Relatório executivo (PDF)
 
-Botão «📄 Relatório executivo · 3 dias + antevisão a 7 dias (PDF)» no topo do painel (`report.py`): uma página A4 com os logótipos do SMPC e do Município, o estado geral a 72 h, os avisos IPMA em vigor no distrito de Leiria, um quadro dia a dia (hoje, amanhã, depois de amanhã) com chuva no dia, chuva máxima em 1 h, vento médio, rajada, trovoada e temperatura mínima/máxima (valor mais provável e, entre parênteses, o mais gravoso; cor pelo nível IPMA e ⚠ quando o cenário mais gravoso atinge um nível de aviso), um gráfico de 72 h com as horas (00h, 06h, 12h, 18h), a antevisão a 7 dias (chuva, rajada, temperatura, trovoada e confiança) e as medidas a tomar. O painel mostra a mesma antevisão a 7 dias por baixo do quadro-resumo. Logótipos em `assets/`.
+Botão «📄 Relatório executivo · 3 dias + antevisão a 7 dias (PDF)» no topo do painel (`report.py`): uma página A4 com os logótipos do SMPC e do Município, o estado geral a 72 h, os avisos IPMA em vigor no distrito de Leiria, um quadro dia a dia (hoje, amanhã, depois de amanhã) com chuva no dia, chuva máxima em 1 h, vento médio, rajada, trovoada e temperatura mínima/máxima (valor mais provável e, entre parênteses, o mais gravoso; cor pelo nível IPMA e ⚠ quando o cenário mais gravoso atinge um nível de aviso), um gráfico de 72 h com 00h e 12h e uma linha a separar os dias, a antevisão a 7 dias (chuva, rajada, temperatura, trovoada e confiança) e as medidas a tomar. O painel mostra a mesma antevisão a 7 dias por baixo do quadro-resumo. Logótipos em `assets/`.
 
 ## Mapa · observações e avisos
 

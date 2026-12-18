@@ -314,7 +314,7 @@ def build_pdf(report, now=None):
         main, extra = cell
         if ipma_lv > model_lv:
             worst = extra.split("até ", 1)[1].split(" ·")[0].rstrip(")") if "até " in extra else ""
-            extra = f"Aviso IPMA {LEVEL_NAME[ipma_lv]}" + (f" · até {worst}" if worst else "")
+            extra = f"IPMA {LEVEL_NAME[ipma_lv]}" + (f" · até {worst}" if worst else "")
         return main, extra
 
     rows = [
@@ -362,7 +362,7 @@ def build_pdf(report, now=None):
             c.setFont("DVB", 10.5)
             c.drawCentredString(x0 + col_w / 2, y - 4.4 * mm, main)
             if extra:
-                c.setFont("DVB" if extra.startswith(("⚠", "Aviso")) else "DV", 7.2)
+                c.setFont("DVB" if extra.startswith(("⚠", "Aviso", "IPMA")) else "DV", 7.2)
                 c.setFillColor(colors.HexColor(WORST if ("até" in extra or "IPMA" in extra or k) else "#666666"))
                 c.drawCentredString(x0 + col_w / 2, y - 7.6 * mm, extra)
         c.setStrokeColor(colors.HexColor("#dde3ea"))

@@ -8,9 +8,10 @@ import streamlit as st
 
 import pydeck as pdk
 
-from smpc_meteo import CRITERIOS, ICONS, LEVELS, LIMITS, dt, get_json, local, run
+from smpc_meteo import CRITERIOS, ICONS, LEVELS, LIMITS, LISBON, dt, get_json, local, run
 from storm import NO_STORM, OBIDOS
 import mapa
+import report as report_pdf
 import official as official_mod
 import params
 import ui
@@ -19,9 +20,25 @@ if not hasattr(ui, "summary_table"):  # o Streamlit Cloud pode manter em memóri
     import importlib
     importlib.reload(ui)
 
-st.set_page_config(page_title="Meteorologia · SMPC Óbidos", page_icon="🌦️", layout="wide")
+from pathlib import Path
+
+ASSETS = Path(__file__).with_name("assets")
+_icon = ASSETS / "logo_smpc.png"
+st.set_page_config(page_title="Meteorologia · SMPC Óbidos", page_icon=str(_icon) if _icon.exists() else "🌦️",
+                   layout="wide")
 ui.css()
-st.title("🌦️ Meteorologia · SMPC Óbidos")
+_logos = [p for p in (ASSETS / "logo_smpc.png", ASSETS / "logo_municipio.png") if p.exists()]
+if _logos:
+    import base64
+    _imgs = "".join(f"<img src='data:image/png;base64,{base64.b64encode(p.read_bytes()).decode()}' "
+                    f"style='height:64px;width:auto' alt=''>" for p in _logos)
+    st.markdown(
+        "<div style='display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin:3.4rem 0 .4rem 0'>"
+        f"{_imgs}<div><div style='font-size:2rem;font-weight:700;line-height:1.1'>Meteorologia</div>"
+        "<div style='font-size:1rem;opacity:.75'>Serviço Municipal de Proteção Civil de Óbidos</div></div></div>",
+        unsafe_allow_html=True)
+else:
+    st.title("🌦️ Meteorologia · SMPC Óbidos")
 st.caption("Painel de apoio à decisão · hora de Portugal continental · próximas 72 h em destaque · "
            "mensagens sempre para validação")
 WARN_URL = "https://www.ipma.pt/pt/otempo/prev-sam/"
@@ -190,6 +207,12 @@ def setting(key):
 
 
 @st.fragment(run_every="5m")
+@st.cache_data(show_spinner="A preparar o relatório…", max_entries=4)
+def executive_pdf(generated_at, payload):
+    """PDF do relatório executivo, gerado uma vez por análise."""
+    return report_pdf.build_pdf(json.loads(payload))
+
+
 def panel():
     if st.button("↻ Verificar atualização"):
         read_snapshot.clear()
@@ -231,6 +254,15 @@ def panel():
 
     warnings = report["warnings"]
     ui.hero(report)
+    try:
+        pdf = executive_pdf(report["generatedAt"], json.dumps(report, default=str))
+        st.download_button("📄 Relatório executivo · próximos 3 dias (PDF)", pdf,
+                           f"relatorio-meteorologico-obidos-{dt(report['generatedAt']).astimezone(LISBON):%Y%m%d-%H%M}.pdf",
+                           mime="application/pdf", key="pdf_exec",
+                           help="Uma página: estado geral, avisos IPMA, quadro dia a dia (chuva, vento, rajada, trovoada, "
+                                "temperatura), gráfico de 72 h e medidas a tomar.")
+    except Exception as error:  # o relatório não pode parar o painel
+        st.caption(f"Relatório executivo indisponível nesta análise ({type(error).__name__}).")
     active = ui.official(report)
     ui.watch_banner(report)
     st.subheader("📋 Quadro-resumo · previsto e observado")

@@ -20,6 +20,10 @@ Definidos em `params.py`, com os critérios do IPMA para o distrito de Leiria:
 
 Nos gráficos: **verde = mais provável**, **vermelho tracejado = mais gravoso**, faixa azul = 80 % dos membros dos ensembles, preto = observado (nowcast), pontilhado = modelos determinísticos.
 
+## Relatório executivo (PDF)
+
+Botão «📄 Relatório executivo · próximos 3 dias (PDF)» no topo do painel (`report.py`): uma página A4 com os logótipos do SMPC e do Município, o estado geral a 72 h, os avisos IPMA em vigor no distrito de Leiria, um quadro dia a dia (hoje, amanhã, depois de amanhã) com chuva no dia, chuva máxima em 1 h, vento médio, rajada, trovoada e temperatura mínima/máxima (valor mais provável e, entre parênteses, o mais gravoso; cor pelo nível IPMA e ⚠ quando o cenário mais gravoso atinge um nível de aviso), um gráfico de 72 h e as medidas a tomar. Logótipos em `assets/`.
+
 ## Mapa · observações e avisos
 
 `mapa.py` (primeiro separador do painel): mapa com zoom para a região de Óbidos com as **estações IPMA até 75 km e os valores observados** escritos em cada uma (resumo de vento médio, chuva em 1 h e temperatura, ou um parâmetro à escolha: vento, chuva 1/6/24 h, temperatura e mínima/máxima de 24 h, humidade, pressão). Na chuva e na temperatura máxima, a cor do ponto segue os limiares IPMA. Mapa base OpenFreeMap Liberty (OpenStreetMap, sem chave) com uma máscara ligeira por distrito na cor do aviso IPMA em terra (verde sem aviso) e, para a agitação marítima, uma faixa opaca e discreta de 4 km no mar ao longo da costa de cada distrito com a cor do aviso (sem os estuários do Tejo e do Sado), como no mapa do IPMA (agora, 24 h ou 72 h). O concelho de Óbidos está em destaque. Por baixo do mapa, o radar Windy (última hora observada e próxima hora prevista), com ligação ao radar oficial do IPMA. Limites administrativos: CAOP (Direção-Geral do Território), simplificados em `data/regiao.geojson`.

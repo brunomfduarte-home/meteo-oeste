@@ -58,6 +58,14 @@ links = sorted(x for x in links if x[0] and "logout" not in x[0].lower() and not
 scripts = re.findall(r'<script[^>]+src="([^"]+)"', html)
 print("Scripts:", [s_.split("/")[-1][:40] for s_ in scripts][:15])
 print("Tamanho home:", len(html), "· ocorrências 'list.asp':", len(re.findall(r"list\.asp", html)))
+files = []
+for m in re.finditer(r'([A-Za-z0-9_]+(?:list|view|search|report|summary)\.asp)', html):
+    if m.group(1) not in files:
+        files.append(m.group(1))
+        ctx = html[max(0, m.start() - 160):m.start()]
+        label = re.findall(r'"text"\s*:\s*"([^"]{1,60})"', ctx, re.I) or re.findall(r'"Text"\s*:\s*"([^"]{1,60})"', ctx)
+        print(f"Página: {m.group(1):40s} etiqueta: {label[-1] if label else '—'}")
+        links.append((m.group(1), label[-1] if label else m.group(1)))
 print("Menus / ligações:")
 for h, t in links[:80]:
     print(f"  {t[:50]:50s} -> {h[:90]}")

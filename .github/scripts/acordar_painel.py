@@ -59,6 +59,8 @@ def main():
                 return
             time.sleep(5)
         print(f"::warning::O painel não confirmou o carregamento em {LIMIT} s ({URL}).")
+        print("Frames:", [f.url for f in page.frames])
+        print("Texto visível:", " | ".join(page_text(page).split())[:600])
         browser.close()
 
 

@@ -10,7 +10,7 @@ import sys
 from notify import ntfy, post
 from smpc_meteo import local
 
-FIRE_APP_URL = os.getenv("SMPC_FOGO_URL") or "https://meteo-oeste-smpc-obidos.streamlit.app/"
+FIRE_APP_URL = os.getenv("SMPC_FOGO_URL") or "https://perigo-incendio-smpc-obidos.streamlit.app/"
 
 
 def main(path):

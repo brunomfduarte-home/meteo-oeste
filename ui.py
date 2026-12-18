@@ -66,6 +66,10 @@ CSS = """
 .bar {height: 8px; border-radius: 4px; background: rgba(128,128,128,.25); overflow: hidden; margin: 2px 0 6px 0;}
 .bar > div {height: 100%; background: var(--c);}
 .small {font-size: .8rem; opacity: .8;}
+.st-key-pdf_exec button {background: #0d2c54 !important; border-color: #0d2c54 !important; color: #fff !important;
+       padding: .75rem 1rem !important; border-radius: 10px !important; box-shadow: 0 2px 8px rgba(13,44,84,.35);}
+.st-key-pdf_exec button p {font-size: 1.05rem !important; font-weight: 700 !important;}
+.st-key-pdf_exec button:hover {background: #16427a !important; border-color: #16427a !important;}
 .chip {display: inline-block; border-radius: 8px; padding: 3px 9px; margin: 2px 4px 2px 0; font-size: .82rem;
        border: 1px solid rgba(128,128,128,.35);}
 </style>

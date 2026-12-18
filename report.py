@@ -28,8 +28,11 @@ import params  # noqa: E402
 LISBON = params.LISBON
 ASSETS = Path(__file__).with_name("assets")
 LOGOS = [ASSETS / "logo_smpc.png", ASSETS / "logo_municipio.png"]
-LEVEL_BG = {0: "#e8f5e9", 1: "#fff4c2", 2: "#ffd9b3", 3: "#f8c4c9"}
-LEVEL_FG = {0: "#2e7d32", 1: "#8a6d00", 2: "#b35900", 3: "#b71c1c"}
+# cores dos avisos como no IPMA (vivas), com texto escuro por cima (branco no vermelho)
+LEVEL_COLOR = {1: "#f6d21b", 2: "#f07f13", 3: "#d7263d"}
+LEVEL_TEXT = {0: "#111111", 1: "#111111", 2: "#111111", 3: "#ffffff"}
+LEVEL_BG = {0: "#e8f5e9", 1: "#fff3b0", 2: "#ffd5a8", 3: "#f9c6cc"}  # fundo claro da caixa de estado
+LEVEL_FG = {0: "#2e7d32", 1: "#111111", 2: "#b34700", 3: "#c0182e"}  # título da caixa de estado
 LEVEL_NAME = {0: "Sem aviso", 1: "Amarelo", 2: "Laranja", 3: "Vermelho"}
 LIKELY, WORST, NAVY = "#1e8e3e", "#d7263d", "#0d2c54"
 DAYS_PT = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
@@ -170,7 +173,7 @@ def _chart(report, now):
         top = max([v for v in worst + likely if v is not None] or [1])
         for k, lim in zip((1, 2, 3), thr):
             if top >= 0.7 * lim:
-                ax.axhline(lim, color=["#e0b400", "#e67e22", "#c0392b"][k - 1], lw=.8)
+                ax.axhline(lim, color=LEVEL_COLOR[k], lw=1.2)
         ax.set_title(title, fontsize=8, color=NAVY, loc="left", fontweight="bold")
         # horas: 00h (com a data e linha a separar os dias) e 12h
         ax.xaxis.set_major_locator(mdates.HourLocator(byhour=[0]))
@@ -250,8 +253,11 @@ def build_pdf(report, now=None):
     y -= 4 * mm
     box_h = 15 * mm
     c.setFillColor(colors.HexColor(LEVEL_BG[lv]))
-    c.setStrokeColor(colors.HexColor(LEVEL_FG[lv]))
+    c.setStrokeColor(colors.HexColor(LEVEL_COLOR.get(lv, "#2e7d32")))
+    c.setLineWidth(1.6)
     c.roundRect(M, y - box_h, W - 2 * M, box_h, 3 * mm, stroke=1, fill=1)
+    c.setFillColor(colors.HexColor(LEVEL_COLOR.get(lv, "#2e7d32")))
+    c.roundRect(M, y - box_h, 3 * mm, box_h, 1.5 * mm, stroke=0, fill=1)
     c.setFillColor(colors.HexColor(LEVEL_FG[lv]))
     c.setFont("DVB", 12.5)
     title = ("Sem aviso meteorológico IPMA nas próximas 72 h" if not lv else
@@ -283,8 +289,10 @@ def build_pdf(report, now=None):
         y -= 4.5 * mm
     for w in warnings[:5]:
         k = params.LEVELS.index(w["level"]) if w["level"] in params.LEVELS else 1
-        c.setFillColor(colors.HexColor(LEVEL_FG[k]))
-        c.circle(M + 3.5 * mm, y + 1.1 * mm, 1.4 * mm, stroke=0, fill=1)
+        c.setFillColor(colors.HexColor(LEVEL_COLOR[k]))
+        c.setStrokeColor(colors.HexColor("#555555"))
+        c.setLineWidth(.4)
+        c.circle(M + 3.5 * mm, y + 1.1 * mm, 1.6 * mm, stroke=1, fill=1)
         c.setFillColor(colors.HexColor("#222222"))
         c.drawString(M + 6.5 * mm, y, f"{w['level']} · {w['phenomenon']} · "
                                       f"{_t(w['start']).astimezone(LISBON):%d/%m %Hh} → {_t(w['end']).astimezone(LISBON):%d/%m %Hh}")
@@ -368,15 +376,16 @@ def build_pdf(report, now=None):
         for j, d in enumerate(days):
             k = level(d)
             x0 = M + label_w + j * col_w
-            c.setFillColor(colors.HexColor(LEVEL_BG[k] if k else ("#f5f7fa" if r % 2 else "#ffffff")))
+            c.setFillColor(colors.HexColor(LEVEL_COLOR[k] if k else ("#f5f7fa" if r % 2 else "#ffffff")))
             c.rect(x0, y - row_h, col_w, row_h, stroke=0, fill=1)
             main, extra = value(d)
-            c.setFillColor(colors.HexColor(LEVEL_FG[k] if k else "#111111"))
+            c.setFillColor(colors.HexColor(LEVEL_TEXT[k]))
             c.setFont("DVB", 10.5)
             c.drawCentredString(x0 + col_w / 2, y - 4.4 * mm, main)
             if extra:
                 c.setFont("DVB" if extra.startswith(("⚠", "Aviso", "IPMA")) else "DV", 7.2)
-                c.setFillColor(colors.HexColor(WORST if ("até" in extra or "IPMA" in extra or k) else "#666666"))
+                c.setFillColor(colors.HexColor(LEVEL_TEXT[k] if k else WORST if ("até" in extra or "IPMA" in extra)
+                                               else "#666666"))
                 c.drawCentredString(x0 + col_w / 2, y - 7.6 * mm, extra)
         c.setStrokeColor(colors.HexColor("#dde3ea"))
         c.setLineWidth(.4)
@@ -438,11 +447,11 @@ def build_pdf(report, now=None):
                 k = level(d)
                 x0 = M + lw + j * cw
                 if k:
-                    c.setFillColor(colors.HexColor(LEVEL_BG[k]))
+                    c.setFillColor(colors.HexColor(LEVEL_COLOR[k]))
                     c.rect(x0, y - rh, cw, rh, stroke=0, fill=1)
                 txt = value(d)
-                conf_col = {"alta": "#2e7d32", "média": "#8a6d00", "baixa": "#b71c1c"}.get(txt)
-                c.setFillColor(colors.HexColor(LEVEL_FG[k] if k else conf_col or "#111111"))
+                conf_col = {"alta": "#2e7d32", "média": "#d97a00", "baixa": "#c0182e"}.get(txt)
+                c.setFillColor(colors.HexColor(LEVEL_TEXT[k] if k else conf_col or "#111111"))
                 c.setFont("DVB" if k or conf_col else "DV", 8.3)
                 c.drawCentredString(x0 + cw / 2, y - rh / 2 - 1.1 * mm, txt)
             y -= rh

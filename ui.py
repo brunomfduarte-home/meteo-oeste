@@ -315,8 +315,9 @@ def week_table(report):
 
     def style(row):
         k = levels[row.name]
-        bg = {1: "#fff4c2", 2: "#ffd9b3", 3: "#f8c4c9"}.get(k)
-        return [f"background-color:{bg};font-weight:600" if bg and c == "Rajada máx." else "" for c in row.index]
+        bg = {1: "#f6d21b", 2: "#f07f13", 3: "#d7263d"}.get(k)  # cores dos avisos IPMA
+        fg = "#ffffff" if k == 3 else "#111111"
+        return [f"background-color:{bg};color:{fg};font-weight:700" if bg and c == "Rajada máx." else "" for c in row.index]
     try:
         st.dataframe(df.style.apply(style, axis=1), hide_index=True, width="stretch")
     except Exception:

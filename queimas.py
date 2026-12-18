@@ -121,6 +121,21 @@ def aggregate(rows, date_key="Data"):
             for d, v in sorted(by_day.items())}
 
 
+def describe_pages(s):
+    """Estrutura das páginas de lista: filtros, mensagens e paginação (sem conteúdo das linhas)."""
+    for key, page in LISTS.items():
+        html = s.get(page, timeout=180)
+        t = text(html)
+        msgs = re.findall(r"(Não (?:há|existem)[^.]{0,60}|Nenhum[^.]{0,60}|No records[^.]{0,40}|\d+\s*-\s*\d+\s*de\s*\d+|Registos?\s*\d+[^.]{0,30})", t)
+        fields = sorted(set(re.findall(r'<(?:input|select)[^>]+name="([^"]+)"', html)))
+        rows = len(re.findall(r"<tr[^>]+data-rowindex", html))
+        forms = re.findall(r'<form[^>]+(?:name|id)="([^"]+)"', html)
+        print(f"<{key}> linhas HTML: {rows} · mensagens: {msgs[:4]} · formulários: {forms[:6]}")
+        print(f"   campos: {[f for f in fields if not f.startswith('x_') or True][:40]}")
+        cmds = sorted(set(re.findall(r'href="(' + page.replace('.', '\\.') + r'\?[^"]{0,60})"', html)))[:12]
+        print(f"   ligações da lista: {cmds}")
+
+
 def describe(lists):
     """Só domínios das colunas categóricas (sem dados pessoais) — para afinar os rótulos."""
     for name, (banner, rows) in lists.items():
@@ -144,6 +159,7 @@ def run(previous=None, describe_only=False):
             issues[key] = f"{type(error).__name__}: {str(error)[:80]}"
     if describe_only:
         describe(lists)
+        describe_pages(s)
         return None
     now = datetime.now(UTC)
     today = now.date().isoformat()

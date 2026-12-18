@@ -2,6 +2,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import json
+import time
 import re
 
 import streamlit as st
@@ -213,14 +214,28 @@ def executive_pdf(generated_at, payload):
     return report_pdf.build_pdf(json.loads(payload))
 
 
+@st.cache_resource
+def last_good():
+    """Guarda em memória a última análise lida, partilhada por todas as sessões."""
+    return {}
+
+
 def panel():
     if st.button("↻ Verificar atualização"):
         read_snapshot.clear()
-    try:
-        report = read_snapshot(setting("SMPC_REPO") or DEFAULT_REPO, setting("SMPC_GITHUB_TOKEN"))
-        dt(report["generatedAt"])
-    except (OSError, ValueError, KeyError):
-        report = None
+    report = None
+    for attempt in range(2):  # uma falha passageira do GitHub não deve deixar o painel sem dados
+        try:
+            report = read_snapshot(setting("SMPC_REPO") or DEFAULT_REPO, setting("SMPC_GITHUB_TOKEN"))
+            dt(report["generatedAt"])
+            last_good()["report"] = report
+            break
+        except (OSError, ValueError, KeyError):
+            report = None
+            if attempt == 0:
+                time.sleep(1.5)
+    if report is None and last_good().get("report"):
+        report = last_good()["report"]  # última análise lida com sucesso (as regras de idade aplicam-se)
     if report is None or datetime.now(timezone.utc) - dt(report["generatedAt"]) > timedelta(minutes=95):
         try:
             live = live_report(report or {}, report["generatedAt"] if report else "")

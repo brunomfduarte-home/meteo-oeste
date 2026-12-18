@@ -10,6 +10,10 @@ on:
         description: 'Enviar um alerta de teste para os canais configurados'
         type: boolean
         default: false
+      verificar_painel:
+        description: 'Verificar já se o painel Streamlit está acordado'
+        type: boolean
+        default: false
   # O GitHub não garante a hora certa das execuções agendadas (na prática tem corrido
   # 1 a 3 vezes por dia). Para cadência horária fiável, dispare workflow_dispatch a partir
   # de um agendador externo (ver README).
@@ -17,12 +21,13 @@ on:
     - cron: '12 * * * *'
 permissions:
   contents: write
-concurrency:
-  group: smpc-meteo-snapshot
-  cancel-in-progress: false
 jobs:
   reanalise:
     runs-on: ubuntu-latest
+    # Só a reanálise é serializada; a verificação do painel corre ao lado sem a atrasar.
+    concurrency:
+      group: smpc-meteo-snapshot
+      cancel-in-progress: false
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -120,3 +125,36 @@ jobs:
           git -C "$wt" add -A
           git -C "$wt" commit -q -m "Arquivo de episódio de aviso"
           retry git -C "$wt" push -q origin "HEAD:refs/heads/$ab"
+  manter-painel:
+    # O Streamlit Community Cloud adormece apps sem visitas e mostra um ecrã de "app a dormir".
+    # Uma vez por hora abre-se o painel num navegador real e, se estiver a dormir, acorda-se.
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Verificação horária?
+        id: hora
+        shell: bash
+        env:
+          FORCAR: ${{ inputs.verificar_painel }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "${FORCAR:-false}" = "true" ] || [ "$(date -u +%M)" -lt 15 ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Fora da verificação horária."
+          fi
+      - uses: actions/checkout@v5
+        if: steps.hora.outputs.run == 'true'
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-python@v6
+        if: steps.hora.outputs.run == 'true'
+        with:
+          python-version: '3.12'
+      - name: Abrir o painel e acordá-lo se necessário
+        if: steps.hora.outputs.run == 'true'
+        continue-on-error: true
+        shell: bash
+        run: |
+          pip install -q playwright
+          python -m playwright install --with-deps chromium > /dev/null
+          python .github/scripts/acordar_painel.py "https://meteo-oeste-smpc-obidos.streamlit.app/"

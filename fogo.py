@@ -190,6 +190,45 @@ def rcm(now):
     return days
 
 
+IPMA_FWI = "https://mf2.ipma.pt/downloads/data/ipma/{d:%Y/%m/%d}/IPMA_OPER_FWI_POINTS_{h}_{d:%Y%m%d}1200.geojson"
+IPMA_FWI_RADIUS = 45  # km
+
+
+def ipma_fwi(now):
+    """FWI e componentes calculados pelo IPMA nas estações (previsões H24…H96), perto de Óbidos."""
+    from urllib.error import HTTPError
+    today = now.astimezone(LISBON).date()
+    out, tried = {}, []
+    for run_day in (today, today - timedelta(days=1)):
+        for h in ("H24", "H48", "H72", "H96"):
+            url = IPMA_FWI.format(d=run_day, h=h)
+            try:
+                raw = get_long(url, timeout=30)
+            except HTTPError as error:
+                tried.append(f"{h} {run_day:%d/%m}: HTTP {error.code}")
+                continue
+            except Exception as error:  # noqa: BLE001
+                tried.append(f"{h} {run_day:%d/%m}: {type(error).__name__}")
+                continue
+            target = (run_day + timedelta(days=int(h[1:]) // 24)).isoformat()
+            pts = []
+            for f in raw.get("features", []):
+                p = f.get("properties", {})
+                try:
+                    dist = observations.km(observations.OBIDOS, (float(p["Lat_dec"]), float(p["Lon_dec"])))
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if dist <= IPMA_FWI_RADIUS:
+                    pts.append({"estacao": p.get("Nome"), "km": round(dist), **{
+                        k.lower(): p.get(k) for k in ("FWI", "FFMC", "DMC", "DC", "ISI", "BUI")},
+                        "perc_fwi": p.get("PERC_FWI")})
+            if pts and target not in out:
+                out[target] = {"run": run_day.isoformat(), "h": h, "estacoes": sorted(pts, key=lambda x: x["km"])}
+        if out:
+            break
+    return {"dias": out, "tentativas": tried[:8]}
+
+
 def observed(now):
     raw = get_json(observations.STATIONS_URL)
     obs = get_json(observations.OBS_URL)
@@ -383,6 +422,10 @@ def run(previous=None, now=None):
     except Exception as error:  # noqa: BLE001
         rcm_days, issues["IPMA RCM"] = [], str(error)[:160]
     try:
+        ipma_points = ipma_fwi(now)
+    except Exception as error:  # noqa: BLE001
+        ipma_points = {"dias": {}, "tentativas": [str(error)[:120]]}
+    try:
         obs = observed(now)
     except Exception as error:  # noqa: BLE001
         obs, issues["IPMA observações"] = [], str(error)[:160]
@@ -396,11 +439,18 @@ def run(previous=None, now=None):
         raise SystemExit("Nenhum modelo disponível: " + json.dumps(issues, ensure_ascii=False))
     report = {
         "generatedAt": now.isoformat(), "today": today.isoformat(), "issues": issues,
-        "rcm": rcm_days, "ensemble": ens, "observed": obs, "clima": clima,
+        "rcm": rcm_days, "ensemble": ens, "observed": obs, "clima": clima, "ipma_fwi": ipma_points,
         "models": {n: {"days": m["days"][-(HORIZON + 30):]} for n, m in models.items()},  # 30 dias de tendência
         "daily": summary(models, ens, rcm_days, today), "hourly": hourly(models, now),
     }
     for d in report["daily"]:
+        official = (ipma_points.get("dias") or {}).get(d["date"])
+        if official:
+            st = official["estacoes"]
+            d["ipma_fwi"] = {k: r1(statistics.median([x[k] for x in st if isinstance(x.get(k), (int, float))]))
+                             if any(isinstance(x.get(k), (int, float)) for x in st) else None
+                             for k in ("fwi", "ffmc", "dmc", "dc", "isi", "bui")}
+            d["ipma_fwi"]["estacoes"] = ", ".join(x["estacao"] for x in st[:4] if x.get("estacao"))
         d["mfino"] = r1(pm.dead_moisture(d.get("ffmc")))
         d["secura"] = (pm.secura(d["mfino"]) or {}).get("nome")
         d["tipologia"] = pm.tipologia(d.get("wmax"), d.get("haines"), d.get("gmax"))

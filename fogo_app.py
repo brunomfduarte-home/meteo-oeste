@@ -265,13 +265,19 @@ with tabs[1]:
         tdf = pd.DataFrame(trend)
         tdf["Data"] = pd.to_datetime(tdf["Data"])
         today = pd.Timestamp(report["today"])
-        base = alt.Chart(tdf).mark_line().encode(
-            x=alt.X("Data:T", title=None, axis=alt.Axis(format="%d/%m")), y=alt.Y("Valor:Q", title=None),
-            color=alt.Color("Modelo:N", scale=alt.Scale(domain=list(MODEL_COLORS), range=list(MODEL_COLORS.values()))),
-            tooltip=["Data:T", "Modelo", alt.Tooltip("Valor:Q", format=".1f")])
-        rule = alt.Chart(pd.DataFrame({"t": [today]})).mark_rule(strokeDash=[4, 4], color="#555").encode(x="t:T")
-        st.altair_chart(alt.layer(base, rule).properties(height=150).facet(row=alt.Row("Índice:N", title=None))
-                        .resolve_scale(y="independent"), use_container_width=True)
+        names = {"FFMC": "FFMC · ignição", "DMC": "DMC · manta morta", "DC": "DC · seca profunda / rescaldo",
+                 "FWI": "FWI · intensidade"}
+        for idx, title in names.items():
+            sub = tdf[tdf["Índice"] == idx]
+            if sub.empty:
+                continue
+            base = alt.Chart(sub).mark_line().encode(
+                x=alt.X("Data:T", title=None, axis=alt.Axis(format="%d/%m")), y=alt.Y("Valor:Q", title=title),
+                color=alt.Color("Modelo:N", scale=alt.Scale(domain=list(MODEL_COLORS),
+                                                            range=list(MODEL_COLORS.values()))),
+                tooltip=["Data:T", "Modelo", alt.Tooltip("Valor:Q", format=".1f")])
+            rule = alt.Chart(pd.DataFrame({"t": [today]})).mark_rule(strokeDash=[4, 4], color="#555").encode(x="t:T")
+            st.altair_chart(alt.layer(base, rule).properties(height=150), use_container_width=True)
         st.caption("Linha tracejada: hoje. À esquerda, os modelos reconstroem os últimos 30 dias; à direita, previsão.")
 
 # ---------- meteograma ----------

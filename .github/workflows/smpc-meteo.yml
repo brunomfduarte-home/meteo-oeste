@@ -75,7 +75,15 @@ jobs:
             exit 0
           fi
           blob=$(git hash-object -w "$RUNNER_TEMP/meteo-snapshot.json")
-          tree=$(printf '100644 blob %s\tsnapshot.json\n' "$blob" | git mktree)
+          entries=$(printf '100644 blob %s\tsnapshot.json' "$blob")
+          # feed.json: resumo compacto para a Plataforma de Gestão SMPC (não bloqueia a reanálise)
+          if python feed.py "$RUNNER_TEMP/meteo-snapshot.json" "$RUNNER_TEMP/feed.json"; then
+            fblob=$(git hash-object -w "$RUNNER_TEMP/feed.json")
+            entries=$(printf '100644 blob %s\tfeed.json\n%s' "$fblob" "$entries")
+          else
+            echo "::warning::Não foi possível gerar feed.json"
+          fi
+          tree=$(printf '%s\n' "$entries" | git mktree)
           # Um único commit sem histórico: evita acumular um commit por hora no repositório.
           commit=$(git commit-tree "$tree" -m "Reanálise meteorológica de Óbidos")
           retry git push --force origin "$commit:$branch"

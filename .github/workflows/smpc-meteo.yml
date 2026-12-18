@@ -50,7 +50,7 @@ jobs:
         env:
           ICNF_QQ_USER: ${{ secrets.ICNF_QQ_USER }}
           ICNF_QQ_PASS: ${{ secrets.ICNF_QQ_PASS }}
-        run: python .github/scripts/queimas_estrutura.py
+        run: python queimas.py --describe
   reanalise:
     runs-on: ubuntu-latest
     # Só a reanálise é serializada; a verificação do painel corre ao lado sem a atrasar.

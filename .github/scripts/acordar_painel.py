@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 
 URL = sys.argv[1] if len(sys.argv) > 1 else "https://meteo-oeste-smpc-obidos.streamlit.app/"
 WAKE = ["Yes, get this app back up", "get this app back up", "Wake up", "Acordar"]
-READY = "SMPC Óbidos"
+READY = ["Verificar atualização", "Reanálise:", "SEM DADOS", "Proteção Civil de Óbidos"]
 LIMIT = 240  # s — arranque de uma app adormecida demora 1–3 min
 
 
@@ -53,7 +53,7 @@ def main():
             if not woke and click_wake(page):
                 woke = True
                 print("Painel estava a dormir: pedido de arranque enviado.")
-            if READY in page_text(page):
+            if any(mark in page_text(page) for mark in READY):
                 print(f"Painel ativo ({time.time() - start:.0f} s)" + (" · acordado agora." if woke else "."))
                 browser.close()
                 return

@@ -253,16 +253,17 @@ def panel():
                    " · ".join(f"{k}: {v}" for k, v in sorted(failures.items())))
 
     warnings = report["warnings"]
-    ui.hero(report)
     try:
         pdf = executive_pdf(report["generatedAt"], json.dumps(report, default=str))
-        st.download_button("📄 Relatório executivo · 3 dias + antevisão a 7 dias (PDF)", pdf,
+        st.download_button("Relatório executivo (PDF) · 3 dias + 7 dias", pdf,
                            f"relatorio-meteorologico-obidos-{dt(report['generatedAt']).astimezone(LISBON):%Y%m%d-%H%M}.pdf",
-                           mime="application/pdf", key="pdf_exec",
+                           mime="application/pdf", key="pdf_exec", type="primary", icon=":material/picture_as_pdf:",
+                           width="stretch",
                            help="Uma página: estado geral, avisos IPMA, quadro dia a dia (chuva, vento, rajada, trovoada, "
                                 "temperatura), gráfico de 72 h, antevisão a 7 dias e medidas a tomar.")
     except Exception as error:  # o relatório não pode parar o painel
         st.caption(f"Relatório executivo indisponível nesta análise ({type(error).__name__}).")
+    ui.hero(report)
     active = ui.official(report)
     ui.watch_banner(report)
     st.subheader("📋 Quadro-resumo · previsto e observado")

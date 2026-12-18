@@ -182,8 +182,9 @@ jobs:
           elif [ "$status" -ne 2 ]; then
             exit "$status"
           fi
-          python fogo.py --previous "$RUNNER_TEMP/fogo-previous.json" --output "$RUNNER_TEMP/fogo.json"
-          entries=$(printf '100644 blob %s\tfogo.json' "$(git hash-object -w "$RUNNER_TEMP/fogo.json")")
+          python fogo.py --previous "$RUNNER_TEMP/fogo-previous.json" --output "$RUNNER_TEMP/fogo.json" --feed "$RUNNER_TEMP/fogo-feed.json"
+          entries=$(printf '100644 blob %s\tfogo-feed.json\n100644 blob %s\tfogo.json' \
+            "$(git hash-object -w "$RUNNER_TEMP/fogo-feed.json")" "$(git hash-object -w "$RUNNER_TEMP/fogo.json")")
           tree=$(printf '%s\n' "$entries" | git mktree)
           commit=$(git commit-tree "$tree" -m "Perigo de incêndio rural · Óbidos")
           retry git push --force origin "$commit:$branch"
@@ -197,6 +198,7 @@ jobs:
           SMPC_TELEGRAM_TOKEN: ${{ secrets.SMPC_TELEGRAM_TOKEN }}
           SMPC_TELEGRAM_CHAT: ${{ secrets.SMPC_TELEGRAM_CHAT }}
           SMPC_TEST_ALERT: ${{ inputs.testar_alerta }}
+          SMPC_FOGO_URL: ${{ vars.SMPC_FOGO_URL }}
         run: python notify_fogo.py "$RUNNER_TEMP/fogo.json"
   manter-painel:
     # O Streamlit Community Cloud adormece apps sem visitas e mostra um ecrã de "app a dormir".
@@ -227,7 +229,11 @@ jobs:
         if: steps.hora.outputs.run == 'true'
         continue-on-error: true
         shell: bash
+        env:
+          FOGO_URL: ${{ vars.SMPC_FOGO_URL }}
         run: |
           pip install -q playwright
           python -m playwright install --with-deps chromium > /dev/null
           python .github/scripts/acordar_painel.py "https://meteo-oeste-smpc-obidos.streamlit.app/"
+          # Painel de perigo de incêndio (endereço na variável do repositório SMPC_FOGO_URL)
+          if [ -n "${FOGO_URL:-}" ]; then python .github/scripts/acordar_painel.py "$FOGO_URL"; fi

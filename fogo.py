@@ -464,10 +464,33 @@ def run(previous=None, now=None):
     return report
 
 
+def feed(report):
+    """Resumo compacto para a Plataforma de Gestão SMPC (fogo-feed.json, CORS aberto)."""
+    def nivel_rcm(r):
+        return {"nivel": r, "nome": pm.RCM_NAMES.get(r), "cor": pm.RCM_COLORS.get(r)} if r else None
+    days = []
+    for d in report.get("daily", []):
+        days.append({
+            "data": d["date"], "perigo_ipma": nivel_rcm(d.get("rcm")),
+            "fwi": {"provavel": d["fwi"], "gravoso": d["fwi_worst"], "classe": pm.CLASS_NAMES[d["classe"]],
+                    "cor": pm.CLASS_COLORS[d["classe"]], "percentil_local": d.get("fwi_pct")},
+            "componentes": {k: d.get(k) for k in ("ffmc", "dmc", "dc", "isi", "bui", "dsr")},
+            "combustivel_fino_morto_pct": d.get("mfino"), "secura": d.get("secura"),
+            "tipologia": d.get("tipologia"), "dimensao_potencial": d.get("dimensao"),
+            "dia_extremo": d.get("extremo"), "temp_max": d.get("tmax"), "hr_min": d.get("hmin"),
+            "rajada_max": d.get("gmax"), "haines": d.get("haines"),
+            "uso_do_fogo": pm.USO_FOGO.get(d.get("rcm") or 1)})
+    return {"versao": 1, "gerado_em": report["generatedAt"],
+            "fonte": "SMPC Óbidos · FWI multimodelo (Open-Meteo) e RCM/PIR oficial do IPMA — apoio à decisão",
+            "validade": {"atrasado_apos_min": 120, "sem_dados_apos_h": 6}, "dias": days,
+            "ligacoes": {"perigo_ipma": "https://www.ipma.pt/pt/riscoincendio/rcm.pt/"}}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--previous")
     ap.add_argument("--output", required=True)
+    ap.add_argument("--feed")
     a = ap.parse_args()
     previous = None
     if a.previous and Path(a.previous).exists():
@@ -477,6 +500,8 @@ def main():
             previous = None
     report = run(previous)
     Path(a.output).write_text(json.dumps(report, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    if a.feed:
+        Path(a.feed).write_text(json.dumps(feed(report), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"FWI hoje: {report['daily'][0]['fwi'] if report['daily'] else '—'} · falhas: {list(report['issues'])}")
     return 0
 

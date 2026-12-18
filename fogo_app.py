@@ -191,6 +191,8 @@ with tabs[0]:
                 f"Haines {g(d.get('haines'))} · regra 30-30-30: {g(d.get('rule30'))}/3 · confiança {d['confianca']}<br>"
                 f"Potencial de dimensão (Fernandes 2019): <b>{d.get('dimensao') or '—'}</b> "
                 f"(gravoso {d.get('dimensao_worst') or '—'})"
+                + (f"<br>FWI oficial IPMA (estações {d['ipma_fwi'].get('estacoes')}): <b>{g(d['ipma_fwi'].get('fwi'), nd=1)}</b>"
+                   if d.get("ipma_fwi") else "")
                 + ("<br><b>🔥 Dia extremo: DSR ≥ P90 local</b>" if d.get("extremo") else "")
                 + f"</p><p class='small'><b>Uso do fogo:</b> {pm.USO_FOGO.get(d.get('rcm') or (4 if k >= 3 else 1))}</p>"
                 "</div>", unsafe_allow_html=True)
@@ -227,13 +229,19 @@ with tabs[1]:
     pick = st.radio("Dia", [day_label(d["date"], i) for i, d in enumerate(daily[:3])], horizontal=True,
                     key="dia_idx")
     d = daily[[day_label(x["date"], i) for i, x in enumerate(daily[:3])].index(pick)]
+    official = d.get("ipma_fwi") or {}
+    if official:
+        st.caption(f"Valores oficiais do IPMA nas estações próximas ({official.get('estacoes')}) entre parênteses.")
+    else:
+        st.caption("Valores do IPMA por estação indisponíveis nesta análise: mostra-se o cálculo multimodelo (mediana).")
     for key in ("ffmc", "dmc", "dc", "isi", "bui", "fwi"):
         c = pm.COMPONENTS[key]
         info = pm.component(key, d.get(key))
         if not info:
             continue
+        off = f" (IPMA {g(official.get(key), nd=1)})" if official.get(key) is not None else ""
         st.markdown(
-            f"<div class='card' style='--c:{info['cor']}'><h4>{c['nome']} — {g(d.get(key), nd=1)} "
+            f"<div class='card' style='--c:{info['cor']}'><h4>{c['nome']} — {g(d.get(key), nd=1)}{off} "
             f"{pill(info['nome'], info['cor'])}</h4><div class='small'>{c['traduz']}</div>"
             f"<div><b>Na prática:</b> {info['efeito']}</div></div>", unsafe_allow_html=True)
     h = d.get("haines")
@@ -403,6 +411,10 @@ with tabs[7]:
 **Cálculo do FWI.** Sistema canadiano (Van Wagner, 1987), como o IPMA: temperatura, humidade e vento às 12 UTC e
 chuva das 24 h anteriores. Cada modelo (ECMWF, GFS, ICON, Météo-France) reconstrói 92 dias para estabilizar os
 códigos de humidade (DMC e DC) e prevê 7 dias. Ensembles ECMWF ENS e NOAA GEFS dão a probabilidade de cada classe.
+
+**Valores oficiais do IPMA por estação.** O IPMA calcula o FWI e todos os componentes nas estações
+(previsões a 24, 48, 72 e 96 h). Quando esses ficheiros estão acessíveis, o painel mostra-os ao lado do cálculo
+multimodelo. O acesso completo aos produtos de fogos rurais faz-se pela plataforma Multisites do IPMA para o SGIFR.
 
 **Oficial vs. apoio.** O RCM/PIR do IPMA é o perigo oficial, que define as condicionantes legais. Junta o FWI à
 perigosidade estrutural do território. O FWI multimodelo aqui calculado serve para antecipar e medir a incerteza.

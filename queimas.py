@@ -152,14 +152,36 @@ def run(previous=None, describe_only=False):
         raise SystemExit("Segredos ICNF_QQ_USER / ICNF_QQ_PASS em falta")
     s = Session(user, pwd)
     lists, issues = {}, {}
+    today_ = datetime.now(UTC).date()
     for key, page in LISTS.items():
+        query = "?export=csv"
+        if key == "historico":  # o histórico só devolve linhas com pesquisa por datas (últimos 30 dias)
+            query = "?" + urlencode({"cmd": "search", "t": page.replace("list.asp", ""), "z_Data": "BETWEEN",
+                                     "x_Data": f"{today_ - timedelta(days=30):%d/%m/%Y}",
+                                     "y_Data": f"{today_:%d/%m/%Y}", "export": "csv"})
         try:
-            lists[key] = parse_csv(s.get(page + "?export=csv", timeout=180))
+            lists[key] = parse_csv(s.get(page + query, timeout=180))
         except Exception as error:  # noqa: BLE001
             issues[key] = f"{type(error).__name__}: {str(error)[:80]}"
     if describe_only:
         describe(lists)
-        describe_pages(s)
+        # formato alternativo da data (ISO) para confirmar a pesquisa do histórico
+        page = LISTS["historico"]
+        alt = "?" + urlencode({"cmd": "search", "t": page.replace("list.asp", ""), "z_Data": "BETWEEN",
+                               "x_Data": f"{today_ - timedelta(days=365):%Y/%m/%d}", "y_Data": f"{today_:%Y/%m/%d}",
+                               "export": "csv"})
+        b, rows = parse_csv(s.get(page + alt, timeout=180))
+        print(f"[historico 365 d, data AAAA/MM/DD] {len(rows)} linhas")
+        alt2 = alt.replace("%2F", "-")
+        b, rows = parse_csv(s.get(page + alt2.replace(f"{today_:%Y-%m-%d}", f"{today_:%Y-%m-%d}"), timeout=180))
+        print(f"[historico 365 d, data AAAA-MM-DD] {len(rows)} linhas")
+        alt3 = "?" + urlencode({"cmd": "search", "t": page.replace("list.asp", ""), "z_Data": "BETWEEN",
+                                "x_Data": f"{today_ - timedelta(days=365):%d/%m/%Y}", "y_Data": f"{today_:%d/%m/%Y}",
+                                "export": "csv"})
+        b, rows = parse_csv(s.get(page + alt3, timeout=180))
+        print(f"[historico 365 d, data DD/MM/AAAA] {len(rows)} linhas")
+        if rows:
+            describe({"historico365": (b, rows)})
         return None
     now = datetime.now(UTC)
     today = now.date().isoformat()

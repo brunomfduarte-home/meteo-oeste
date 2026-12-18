@@ -18,6 +18,8 @@ Definidos em `params.py`, com os critérios do IPMA para o distrito de Leiria:
 | Tempo frio (Leiria) | Tmin −1 a −3 / −4 a −6 / < −6 °C durante ≥ 48 h | Tmin diária em 2 dias seguidos |
 | Agitação marítima | altura significativa 4–5 / 5–7 / >7 m | MF-Wave, ECMWF WAM e GFS-Wave ao largo da Foz do Arelho |
 
+Toque ou clique num ponto de um meteograma: aparece uma linha vertical nessa hora e, por baixo, os valores dessa hora (cada modelo, o observado e o resumo de todos os parâmetros, com o mais provável e o mais gravoso). Duplo toque para limpar.
+
 Nos gráficos: **verde = mais provável**, **vermelho tracejado = mais gravoso**, faixa azul = 80 % dos membros dos ensembles, preto = observado (nowcast), pontilhado = modelos determinísticos.
 
 ## Relatório executivo (PDF)

@@ -14,6 +14,10 @@ on:
         description: 'Calcular já o perigo de incêndio rural'
         type: boolean
         default: false
+      diagnostico_queimas:
+        description: 'Testar acesso à aplicação de queimas do ICNF (sem credenciais)'
+        type: boolean
+        default: false
       verificar_painel:
         description: 'Verificar já se o painel Streamlit está acordado'
         type: boolean
@@ -26,6 +30,21 @@ on:
 permissions:
   contents: write
 jobs:
+  diagnostico-queimas:
+    if: inputs.diagnostico_queimas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Página de entrada (pública)
+        shell: bash
+        run: |
+          for u in https://fogos.icnf.pt:8443/queimasqueimadas/login.asp https://fogos.icnf.pt:8443/queimasqueimadas/; do
+            echo "== $u"
+            curl -sS -m 30 -o /tmp/p.html -w "HTTP %{http_code} · %{url_effective}\n" -L "$u" || true
+            # só estrutura do formulário (sem dados pessoais): form, input, select, a
+            grep -oiE '<(form|input|select|button)[^>]*>' /tmp/p.html | sed -E 's/value="[^"]{20,}"/value="…"/I' | head -40 || true
+            grep -oiE '<title>[^<]*' /tmp/p.html | head -2 || true
+          done
   reanalise:
     runs-on: ubuntu-latest
     # Só a reanálise é serializada; a verificação do painel corre ao lado sem a atrasar.

@@ -18,7 +18,7 @@ from reportlab.pdfgen import canvas
 
 import params
 from diario import _t, daily
-from report import LOGOS, NAVY, _fonts
+from report import LOGOS, NAVY, _fonts, official_warnings
 from smpc_meteo import LISBON
 
 UTC = timezone.utc
@@ -180,7 +180,7 @@ def warnings_for(report, day):
     end = start + timedelta(days=1)
     lvl = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
     official = []
-    for w in report.get("warnings") or []:
+    for w in official_warnings(report)[0]:
         k = lvl.get(w.get("level"))
         try:
             ws, we = _t(w["start"]), _t(w["end"])
@@ -563,7 +563,8 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
             uniq.append(w)
     bh = 4.6 * mm
     text(c, M, y - 3.3 * mm, "Avisos IPMA:", 8, True, NAVY)
-    xx = M + 20 * mm
+    xx = M + c.stringWidth("Avisos IPMA:", "DVB", 8) + 2.5 * mm
+    stale_w = official_warnings(report)[1]
     if not uniq:
         text(c, xx, y - 3.3 * mm, "sem avisos meteorológicos para estes dias", 8, False, "#1e8e3e")
     for w in uniq[:4]:
@@ -577,12 +578,17 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         text(c, xx + 2 * mm, y - 3.3 * mm, s, 7.2, True, "#1f1f1f" if col in (YELLOW, ORANGE) else "#ffffff")
         xx += tw + 2 * mm
     y -= bh + 1.2 * mm
+    if stale_w:
+        text(c, M, y - 3 * mm, "IPMA indisponível nesta análise: avisos acima são os últimos conhecidos — "
+             "confirme em ipma.pt antes de decidir.", 7.2, True, "#b03a2e")
+        y -= 4.4 * mm
     possible_txt = [p for p in poss if not p["official"]]
     if possible_txt:
         s = " · ".join(f"{p['label']}: {params.LEVELS[p['level']].lower()} possível"
                        + (f" ({round(p['prob'] * 100)} %)" if p.get("prob") else "") for p in possible_txt[:3])
-        text(c, M, y - 3 * mm, "Podem vir a verificar-se (72 h):", 7.6, True, NAVY)
-        text(c, M + 46 * mm, y - 3 * mm, s, 7.4, False, "#333333")
+        lab = "Podem vir a verificar-se (72 h):"
+        text(c, M, y - 3 * mm, lab, 7.6, True, NAVY)
+        text(c, M + c.stringWidth(lab, "DVB", 7.6) + 2 * mm, y - 3 * mm, s, 7.4, False, "#333333")
         y -= 4.6 * mm
 
     # Veredicto por dia
@@ -631,7 +637,7 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
             lv = max(params.level("Rajada", (d.get("gust") or (None, None))[1]),
                      params.level("Chuva 1h", (d.get("rain1") or (None, None))[1]), 0)
             off = 0
-            for w in report.get("warnings") or []:
+            for w in official_warnings(report)[0]:
                 try:
                     ws, we = _t(w["start"]).astimezone(LISBON).date(), _t(w["end"]).astimezone(LISBON).date()
                 except (KeyError, TypeError, ValueError):
@@ -651,7 +657,7 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
             tmax = (d.get("tmax") or (None, None))[0]
             tmin = (d.get("tmin") or (None, None))[0]
             mg = report.get("meteogram") or {}
-            rp = (mg.get("rain_probability") or {}).get("1") or []
+            rp = (mg.get("rain_probability") or {}).get("0.2") or []
             idx = [ii for ii, t in enumerate(mg.get("times") or [])
                    if _t(t).astimezone(LISBON).date() == d["date"] and ii < len(rp) and rp[ii] is not None]
             pr = max((rp[ii] for ii in idx), default=None)
@@ -664,6 +670,10 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
     st, nc = last24(report)
     text(c, M, y, "Últimas 24 h · o que se verificou (estações IPMA)", 9, True, NAVY)
     y -= 3.8 * mm
+    if not st and not nc:
+        text(c, M + 1 * mm, y, "Observações IPMA indisponíveis nesta análise (sem resposta do IPMA). "
+             "Consulte o painel para a próxima atualização.", 7.2, False, "#555555")
+        y -= 3.4 * mm
     if st:
         parts = []
         for s_ in st[:3]:

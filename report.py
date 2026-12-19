@@ -128,6 +128,13 @@ ADVICE = {
 }
 
 
+def official_warnings(report):
+    """Avisos IPMA; se o IPMA falhou nesta análise, os últimos avisos conhecidos (com indicação)."""
+    if report.get("warnings") is not None:
+        return report["warnings"], False
+    return report.get("last_valid_warnings") or [], True
+
+
 def build_pdf(report, now=None):
     _fonts()
     now = now or datetime.now(timezone.utc)
@@ -198,10 +205,16 @@ def build_pdf(report, now=None):
     y -= box_h + 5 * mm
 
     # Avisos IPMA em vigor (distrito de Leiria)
-    warnings = [w for w in (report.get("warnings") or []) if _t(w["end"]) > now]
+    all_w, stale_w = official_warnings(report)
+    warnings = [w for w in all_w if _t(w["end"]) > now]
     c.setFont("DVB", 9.5)
     c.setFillColor(colors.HexColor(NAVY))
     c.drawString(M, y, "Avisos IPMA · distrito de Leiria")
+    if stale_w:
+        c.setFont("DV", 7.6)
+        c.setFillColor(colors.HexColor("#b03a2e"))
+        c.drawString(M + c.stringWidth("Avisos IPMA · distrito de Leiria", "DVB", 9.5) + 3 * mm, y,
+                     "IPMA indisponível nesta análise: últimos avisos conhecidos — confirme em ipma.pt")
     c.setFont("DV", 8.5)
     y -= 4.8 * mm
     if not warnings:
@@ -260,9 +273,9 @@ def build_pdf(report, now=None):
         return main, extra
 
     def rain_prob(day):
-        """Probabilidade máxima de chuva ≥ 1 mm/h nesse dia (fração de cenários dos ensembles)."""
+        """Probabilidade de chover nesse dia (máximo horário de cenários com ≥ 0,2 mm/h)."""
         mg = report.get("meteogram") or {}
-        rp = (mg.get("rain_probability") or {}).get("1") or []
+        rp = (mg.get("rain_probability") or {}).get("0.2") or []
         vals = [rp[i] for i, t in enumerate(mg.get("times") or [])
                 if i < len(rp) and rp[i] is not None and _t(t).astimezone(LISBON).date() == day]
         return max(vals) if vals else None
@@ -271,7 +284,7 @@ def build_pdf(report, now=None):
         main, extra = rng(d["rain_day"], "mm", "auto")
         pr = rain_prob(d["date"])
         if pr is not None:
-            extra = (extra + " · " if extra else "") + f"prob. {round(pr * 100)}%"
+            extra = (extra + " · " if extra else "") + f"prob. chuva {round(pr * 100)}%"
         return main, extra
 
     rows = [
@@ -413,6 +426,15 @@ def build_pdf(report, now=None):
     st = sorted([s_ for s_ in obs.get("stations") or []
                  if s_.get("rain_24h") is not None or s_.get("max_wind") is not None], key=lambda s_: s_.get("km") or 99)
     now_items = (report.get("nowcast") or {}).get("items") or []
+    if not st and not now_items and y > 14 * mm:
+        y -= 1.5 * mm
+        c.setFont("DVB", 9.5)
+        c.setFillColor(colors.HexColor(NAVY))
+        c.drawString(M, y, "Últimas 24 h · o que se verificou")
+        c.setFont("DV", 7.8)
+        c.setFillColor(colors.HexColor("#555555"))
+        c.drawString(M + 72 * mm, y, "observações IPMA indisponíveis nesta análise (sem resposta do IPMA)")
+        y -= 4 * mm
     if st or now_items:
         y -= 1.5 * mm
         c.setFont("DVB", 9.5)

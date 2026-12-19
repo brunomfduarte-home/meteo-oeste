@@ -38,6 +38,11 @@ def build(loaded, sources, now, n_expected):
     pools = {}
     for name, data in loaded.items():
         ensemble = sources[name][2]
+        direction = [m for m in (data.get("wind_direction_10m") or {}).values() if m]
+        if direction and not ensemble:  # direção do vento (graus, de onde sopra) — só modelos determinísticos
+            vals = [direction[0].get(t) for t in times]
+            if any(v is not None for v in vals):
+                out["deterministic"].setdefault(name, {})["Direção"] = [None if v is None else round(v) for v in vals]
         for key, _, _, var, transform, _, _ in params.SERIES:
             members = [m for m in (data.get(var) or {}).values() if m]
             if not members:
@@ -61,6 +66,15 @@ def build(loaded, sources, now, n_expected):
                 n = len(vals)
                 prob.append([round(sum(params.level(metric, v) >= k for v in vals) / n, 3) for k in (1, 2, 3)])
             out["probability"].setdefault(name, {})[key] = prob
+    rain = pools.get("Chuva 1h") or []
+    if rain:  # probabilidade de chuva por hora: fração de membros dos ensembles com ≥ 0,2 e ≥ 1 mm/h
+        prob = {"0.2": [], "1": []}
+        for t in times:
+            vals = [m[t] for m in rain if m.get(t) is not None]
+            ok = len(vals) >= 0.5 * len(rain)
+            for thr in prob:
+                prob[thr].append(round(sum(v >= float(thr) for v in vals) / len(vals), 2) if ok else None)
+        out["rain_probability"] = prob
     for key, members in pools.items():
         band = {"p10": [], "p50": [], "p90": [], "max": [], "min": []}
         for t in times:

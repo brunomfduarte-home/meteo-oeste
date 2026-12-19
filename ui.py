@@ -70,6 +70,10 @@ CSS = """
        padding: .75rem 1rem !important; border-radius: 10px !important; box-shadow: 0 2px 8px rgba(13,44,84,.35);}
 .st-key-pdf_exec button p {font-size: 1.05rem !important; font-weight: 700 !important;}
 .st-key-pdf_exec button:hover {background: #16427a !important; border-color: #16427a !important;}
+.st-key-pdf_evento button {background: #1e6b4f !important; border-color: #1e6b4f !important; color: #fff !important;
+  padding: .7rem 1rem !important;}
+.st-key-pdf_evento button p {font-size: 1.05rem !important; font-weight: 700 !important;}
+.st-key-pdf_evento button:hover {background: #26855f !important; border-color: #26855f !important;}
 .chip {display: inline-block; border-radius: 8px; padding: 3px 9px; margin: 2px 4px 2px 0; font-size: .82rem;
        border: 1px solid rgba(128,128,128,.35);}
 </style>

@@ -207,6 +207,13 @@ def setting(key):
         return ""
 
 
+@st.cache_data(show_spinner="A preparar o relatório para eventos…", max_entries=4)
+def event_pdf(generated_at, payload):
+    """PDF para organizadores de eventos ao ar livre, gerado uma vez por análise."""
+    import evento_report
+    return evento_report.build_pdf(json.loads(payload))
+
+
 @st.fragment(run_every="5m")
 @st.cache_data(show_spinner="A preparar o relatório…", max_entries=4)
 def executive_pdf(generated_at, payload):
@@ -268,16 +275,31 @@ def panel():
                    " · ".join(f"{k}: {v}" for k, v in sorted(failures.items())))
 
     warnings = report["warnings"]
-    try:
-        pdf = executive_pdf(report["generatedAt"], json.dumps(report, default=str))
-        st.download_button("Relatório executivo (PDF) · 3 dias + 7 dias", pdf,
-                           f"relatorio-meteorologico-obidos-{dt(report['generatedAt']).astimezone(LISBON):%Y%m%d-%H%M}.pdf",
-                           mime="application/pdf", key="pdf_exec", type="primary", icon=":material/picture_as_pdf:",
-                           width="stretch",
-                           help="Uma página: estado geral, avisos IPMA, quadro dia a dia (chuva, vento, rajada, trovoada, "
-                                "temperatura), gráfico de 72 h, antevisão a 7 dias e medidas a tomar.")
-    except Exception as error:  # o relatório não pode parar o painel
-        st.caption(f"Relatório executivo indisponível nesta análise ({type(error).__name__}).")
+    stamp = f"{dt(report['generatedAt']).astimezone(LISBON):%Y%m%d-%H%M}"
+    col_exec, col_event = st.columns(2)
+    with col_exec:
+        try:
+            pdf = executive_pdf(report["generatedAt"], json.dumps(report, default=str))
+            st.download_button("Relatório executivo (PDF) · 3 dias + 7 dias", pdf,
+                               f"relatorio-meteorologico-obidos-{stamp}.pdf",
+                               mime="application/pdf", key="pdf_exec", type="primary",
+                               icon=":material/picture_as_pdf:", width="stretch",
+                               help="Uma página: estado geral, avisos IPMA, quadro dia a dia, gráfico de 72 h, "
+                                    "antevisão a 7 dias, últimas 24 h observadas e medidas a tomar.")
+        except Exception as error:  # o relatório não pode parar o painel
+            st.caption(f"Relatório executivo indisponível nesta análise ({type(error).__name__}).")
+    with col_event:
+        try:
+            pdf_ev = event_pdf(report["generatedAt"], json.dumps(report, default=str))
+            st.download_button("Eventos ao ar livre · organização (PDF)", pdf_ev,
+                               f"eventos-ar-livre-obidos-{stamp}.pdf",
+                               mime="application/pdf", key="pdf_evento", type="primary",
+                               icon=":material/festival:", width="stretch",
+                               help="Uma página para organizadores: 3 dias das 10h às 21h em faixas de intensidade "
+                                    "(chuva com probabilidade, vento com direção, temperatura, trovoada), picos, "
+                                    "avisos IPMA, antevisão a 7 dias, últimas 24 h e medidas de autoproteção.")
+        except Exception as error:  # noqa: BLE001
+            st.caption(f"Relatório para eventos indisponível nesta análise ({type(error).__name__}).")
     ui.hero(report)
     active = ui.official(report)
     ui.watch_banner(report)

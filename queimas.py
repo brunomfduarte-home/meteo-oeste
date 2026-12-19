@@ -100,6 +100,19 @@ def num(v):
         return None
 
 
+def estado(v):
+    v = (v or "").strip().lower()
+    if "pendente" in v:
+        return "Pendente"
+    if "não" in v or "nao" in v or "recus" in v:
+        return "Não autorizado"
+    if "reúne" in v or "reune" in v or "autoriz" in v or "condições" in v:
+        return "Autorizado / reúne condições"
+    if "problema" in v:
+        return "Problema na data"
+    return "Outro"
+
+
 def aggregate(rows, date_key="Data"):
     by_day = defaultdict(lambda: {"total": 0, "tipo": Counter(), "estado": Counter(), "freguesia": Counter(),
                                   "rcm_max": None, "fwi_max": None, "perigo_alto": 0})
@@ -108,7 +121,7 @@ def aggregate(rows, date_key="Data"):
         a = by_day[d]
         a["total"] += 1
         a["tipo"][(r.get("Tipo") or "—").strip()] += 1
-        a["estado"][(r.get("Autorizacao") or r.get("Resposta") or "—").strip()[:40]] += 1
+        a["estado"][estado(r.get("Autorizacao") or r.get("Resposta"))] += 1
         a["freguesia"][(r.get("Freguesia") or "—").strip()] += 1
         rcm, fwi = num(r.get("RCM")), num(r.get("fwi"))
         if rcm is not None:
@@ -157,57 +170,57 @@ def run(previous=None, describe_only=False):
         query = "?export=csv"
         if key == "historico":  # o histórico só devolve linhas com pesquisa por datas (últimos 30 dias)
             query = "?" + urlencode({"cmd": "search", "t": page.replace("list.asp", ""), "z_Data": "BETWEEN",
-                                     "x_Data": f"{today_ - timedelta(days=30):%d/%m/%Y}",
-                                     "y_Data": f"{today_:%d/%m/%Y}", "export": "csv"})
+                                     "x_Data": f"{today_ - timedelta(days=400):%d/%m/%Y}",
+                                     "y_Data": f"{today_ + timedelta(days=60):%d/%m/%Y}", "export": "csv"})
         try:
             lists[key] = parse_csv(s.get(page + query, timeout=180))
         except Exception as error:  # noqa: BLE001
             issues[key] = f"{type(error).__name__}: {str(error)[:80]}"
     if describe_only:
         describe(lists)
-        # formato alternativo da data (ISO) para confirmar a pesquisa do histórico
-        page = LISTS["historico"]
-        alt = "?" + urlencode({"cmd": "search", "t": page.replace("list.asp", ""), "z_Data": "BETWEEN",
-                               "x_Data": f"{today_ - timedelta(days=365):%Y/%m/%d}", "y_Data": f"{today_:%Y/%m/%d}",
-                               "export": "csv"})
-        b, rows = parse_csv(s.get(page + alt, timeout=180))
-        print(f"[historico 365 d, data AAAA/MM/DD] {len(rows)} linhas")
-        alt2 = alt.replace("%2F", "-")
-        b, rows = parse_csv(s.get(page + alt2.replace(f"{today_:%Y-%m-%d}", f"{today_:%Y-%m-%d}"), timeout=180))
-        print(f"[historico 365 d, data AAAA-MM-DD] {len(rows)} linhas")
-        alt3 = "?" + urlencode({"cmd": "search", "t": page.replace("list.asp", ""), "z_Data": "BETWEEN",
-                                "x_Data": f"{today_ - timedelta(days=365):%d/%m/%Y}", "y_Data": f"{today_:%d/%m/%Y}",
-                                "export": "csv"})
-        b, rows = parse_csv(s.get(page + alt3, timeout=180))
-        print(f"[historico 365 d, data DD/MM/AAAA] {len(rows)} linhas")
-        if rows:
-            describe({"historico365": (b, rows)})
         return None
     now = datetime.now(UTC)
     today = now.date().isoformat()
     banner = " ".join(b for b, _ in lists.values())
+    hist = lists.get("historico", ("", []))[1]
     ativos = lists.get("ativos", ("", []))[1]
     pend = lists.get("pendentes", ("", []))[1]
-    hist = lists.get("historico", ("", []))[1]
     maq = lists.get("maquinas", ("", []))[1]
+    rows = {}
+    for r in hist + ativos + pend:  # sem duplicados (id), mas o id não é guardado
+        rows[r.get("id") or id(r)] = r
+    rows = list(rows.values())
+    by_day = aggregate(rows)
+    year = str(now.year)
+    states = Counter(estado(r.get("Autorizacao")) for r in rows)
+    states_year = Counter(estado(r.get("Autorizacao")) for r in rows if (day(r.get("Data")) or "").startswith(year))
+    motivos = Counter((r.get("Motivo") or "Não indicado").strip().capitalize()[:40] for r in rows
+                      if (day(r.get("Data")) or "").startswith(year))
+    pend_rows = [r for r in rows if estado(r.get("Autorizacao")) == "Pendente"]
     report = {
-        "gerado_em": now.isoformat(timespec="seconds"), "fonte": "ICNF · plataforma de queimas e queimadas (conta municipal)",
-        "nota": "Dados agregados sem dados pessoais.", "issues": issues,
+        "gerado_em": now.isoformat(timespec="seconds"),
+        "fonte": "ICNF · plataforma de queimas e queimadas (conta municipal de Óbidos)",
+        "nota": "Dados agregados, sem dados pessoais.", "issues": issues,
         "resumo": banner_counts(banner),
-        "ativos": aggregate(ativos), "pendentes": aggregate(pend), "maquinas": aggregate(maq),
-        "historico_30d": {d: v for d, v in aggregate(hist).items()
-                          if d != "sem data" and d >= (now.date() - timedelta(days=30)).isoformat()},
-        "totais": {"ativos": len(ativos), "pendentes": len(pend), "maquinas": len(maq), "historico": len(hist)},
+        "proximos": {d: v for d, v in by_day.items() if d != "sem data" and d >= today},
+        "ultimos_30d": {d: v for d, v in by_day.items()
+                        if d != "sem data" and (now.date() - timedelta(days=30)).isoformat() <= d < today},
+        "maquinas": aggregate(maq, "DataHoraOperacoes"),
+        "ano": {"ano": now.year, "total": sum(states_year.values()), "estados": dict(states_year),
+                "motivos": dict(motivos.most_common(8))},
+        "totais": {"registos": len(rows), "pendentes": len(pend_rows), "estados": dict(states),
+                   "maquinas": len(maq)},
     }
+    pend = pend_rows
     # alertas: novos pendentes e pedidos (ativos) para dias com perigo Muito elevado/Máximo
     prev = previous or {}
     alerts = []
     p_now, p_before = len(pend), (prev.get("totais") or {}).get("pendentes", 0)
     if p_now > p_before:
         alerts.append(f"{p_now - p_before} novo(s) pedido(s) com decisão pendente (total {p_now}).")
-    for d, v in report["ativos"].items():
-        if d >= today and v["perigo_alto"]:
-            seen = ((prev.get("ativos") or {}).get(d) or {}).get("perigo_alto", 0)
+    for d, v in report["proximos"].items():
+        if v["perigo_alto"]:
+            seen = ((prev.get("proximos") or {}).get(d) or {}).get("perigo_alto", 0)
             if v["perigo_alto"] > seen:
                 alerts.append(f"{d}: {v['perigo_alto']} pedido(s) para dia com perigo Muito elevado/Máximo — verificar.")
     report["alertas"] = alerts

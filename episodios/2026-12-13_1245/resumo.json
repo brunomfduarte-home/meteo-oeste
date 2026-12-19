@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-19T16:15:58.811943+00:00",
-  "records": 618,
+  "end": "2026-12-19T16:30:52.306349+00:00",
+  "records": 619,
   "max_level": "Vermelho",
   "title": "Agitação Marítima, Chuva 1h, Rajada, Vento · máximo Vermelho",
   "metrics": {
@@ -176,13 +176,13 @@
         "station": "Torres Vedras, Dois Portos",
         "t": "2026-12-19T15:00:00+00:00"
       },
-      "forecast_at": "2026-12-19T16:15:58.811943+00:00",
+      "forecast_at": "2026-12-19T16:30:52.306349+00:00",
       "likely": 67.0,
       "worst": 72.4,
       "deterministic": {
         "GFS": 60.5,
         "ECMWF": 66.6,
-        "ICON": 65.2,
+        "ICON": 63.7,
         "Météo-France": 71.3
       },
       "note": "Observado é vento médio (o IPMA não publica rajadas)"

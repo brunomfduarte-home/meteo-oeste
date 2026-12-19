@@ -38,6 +38,11 @@ def build(loaded, sources, now, n_expected):
     pools = {}
     for name, data in loaded.items():
         ensemble = sources[name][2]
+        feels = [m for m in (data.get("apparent_temperature") or {}).values() if m]
+        if feels and not ensemble:  # sensação térmica (Open-Meteo, Steadman: vento, humidade e radiação)
+            vals = [feels[0].get(t) for t in times]
+            if any(v is not None for v in vals):
+                out["deterministic"].setdefault(name, {})["Sensação"] = [None if v is None else round(v, 1) for v in vals]
         direction = [m for m in (data.get("wind_direction_10m") or {}).values() if m]
         if direction and not ensemble:  # direção do vento (graus, de onde sopra) — só modelos determinísticos
             vals = [direction[0].get(t) for t in times]

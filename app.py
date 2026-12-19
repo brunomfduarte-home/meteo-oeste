@@ -20,7 +20,7 @@ import ui
 # O Streamlit Cloud pode manter em memória versões antigas dos módulos depois de uma atualização do código:
 # se faltar algo recente, recarregam-se pela ordem das dependências.
 if (not hasattr(ui, "summary_table") or getattr(ui, "UI_VERSION", 0) < 2
-        or not hasattr(report_pdf, "official_warnings")):
+        or not hasattr(report_pdf, "critical_periods")):
     import importlib
     import diario
     import meteogram
@@ -218,7 +218,7 @@ def event_pdf(generated_at, payload):
     """PDF para organizadores de eventos ao ar livre, gerado uma vez por análise."""
     import importlib
     import evento_report
-    if not hasattr(evento_report, "last24"):  # versão antiga em memória
+    if not hasattr(evento_report, "hour_of_max"):  # versão antiga em memória
         importlib.reload(evento_report)
     return evento_report.build_pdf(json.loads(payload))
 

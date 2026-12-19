@@ -55,6 +55,12 @@ def main():
                 print("Painel estava a dormir: pedido de arranque enviado.")
             if any(mark in page_text(page) for mark in READY):
                 print(f"Painel ativo ({time.time() - start:.0f} s)" + (" · acordado agora." if woke else "."))
+                expect = [x for x in (sys.argv[2:] or []) if x]
+                if expect:
+                    time.sleep(12)
+                    txt = page_text(page)
+                    for x in expect:
+                        print(f"  {'✓' if x in txt else '✗ FALTA'} {x}")
                 browser.close()
                 return
             time.sleep(5)

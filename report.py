@@ -80,7 +80,7 @@ def _chart(report, now):
 
     font = font_manager.FontProperties(fname=str(Path(matplotlib.get_data_path()) / "fonts/ttf/DejaVuSans.ttf"))
     plt.rcParams.update({"font.family": font.get_name(), "font.size": 7.5})
-    fig, axes = plt.subplots(1, 3, figsize=(7.4, 2.05), dpi=200)
+    fig, axes = plt.subplots(1, 3, figsize=(7.4, 1.6), dpi=200)
     panels = [("Rajada", "Rajada (km/h)", (), [70, 91, 130]), ("Chuva 1h", "Chuva em 1 h (mm)", ("ECMWF",), [10, 21, 40]),
               ("Temperatura", "Temperatura (°C)", (), [])]
     for ax, (key, title, skip, thr) in zip(axes, panels):
@@ -126,6 +126,82 @@ ADVICE = {
     "Tempo Frio": "Frio: acompanhar pessoas sem abrigo e isoladas; atenção a gelo nas vias de manhã.",
     "Agitação Marítima": "Mar: afastar a população da orla costeira e da Foz do Arelho; suspender atividades na praia.",
 }
+
+
+def critical_lines(report, days, now):
+    """Por dia: hora do máximo e período (janela à volta do pico) dos parâmetros que podem preocupar."""
+    from evento_report import hour_of_max, hourly, peak  # import tardio (evento_report importa este módulo)
+    now_l = now.astimezone(LISBON)
+    out = []
+    for d in days[:3]:
+        day = d["date"]
+        h0 = now_l.hour if day == now_l.date() else 0
+        rows = [r for r in hourly(report, day, h0, 23) if r.get("gust") is not None or r.get("rain") is not None]
+        items = []  # (nível, texto)
+        p = peak(rows, "gust", 50, "km/h")
+        if p:
+            items.append((params.level("Rajada", p["value"]), f"≋ rajadas máx. {_fmt(p['value'], 'km/h')} {p['when']}"))
+        p = peak(rows, "rain", 2, "mm/h", 1, ratio=0.6)
+        if p:
+            items.append((params.level("Chuva 1h", p["value"]), f"☂ chuva máx. {_fmt(p['value'], 'mm/h', 1)} {p['when']}"))
+        storms = [r["h"] for r in rows if r.get("storm")]
+        if storms:
+            items.append((0, f"⚡ trovoada possível {min(storms)}h–{max(storms) + 1}h"))
+        p = peak(rows, "wind", 40, "km/h")
+        if p:
+            items.append((0, f"➔ vento médio máx. {_fmt(p['value'], 'km/h')} {p['when']}"))
+        hx, tx = hour_of_max(rows, "temp")
+        if tx is not None and tx >= 30:
+            items.append((params.level("Tempo Quente", tx), f"☀ calor: {_fmt(tx, '°C')} às {hx}h"))
+        cold = [(r["h"], r["temp"]) for r in rows if r.get("temp") is not None]
+        if cold:
+            hn, tn = min(cold, key=lambda z: z[1])
+            if tn <= 3:
+                fe = [r.get("feels") for r in rows if r["h"] == hn and r.get("feels") is not None]
+                items.append((params.level("Tempo Frio", tn), f"❄ frio: {_fmt(tn, '°C')} às {hn}h"
+                              + (f" (sensação {_fmt(fe[0], '°C')})" if fe else "")))
+        out.append((d, sorted(items, key=lambda z: -z[0])))
+    return out
+
+
+def critical_periods(c, report, days, now, M, W, y):
+    lines = critical_lines(report, days, now)
+    c.setFont("DVB", 9.5)
+    c.setFillColor(colors.HexColor(NAVY))
+    c.drawString(M, y, "Períodos críticos · quando ocorrem os picos")
+    y -= 1.5 * mm
+    lw = 30 * mm
+    for d, items in lines:
+        rh = 5.0 * mm
+        top = max([lv for lv, _ in items] + [0])
+        fill = LEVEL_COLOR[top] if top else ("#eef3f8" if items else "#e8f5ec")
+        c.setFillColor(colors.HexColor(fill))
+        c.rect(M, y - rh, lw, rh, stroke=0, fill=1)
+        c.setFillColor(colors.HexColor(LEVEL_TEXT[top] if top else "#1f1f1f"))
+        c.setFont("DVB", 8.2)
+        c.drawString(M + 2 * mm, y - rh / 2 - 1.1 * mm, f"{d['label']} {d['date']:%d/%m}")
+        x = M + lw + 2 * mm
+        if not items:
+            c.setFont("DV", 8)
+            c.setFillColor(colors.HexColor("#2e7d32"))
+            c.drawString(x, y - rh / 2 - 1.1 * mm, "✓ sem rajadas ≥ 50 km/h, chuva ≥ 2 mm/h, trovoada ou extremos de temperatura")
+        for lv, t in items:
+            size = 7.8
+            tw = c.stringWidth(t, "DVB" if lv else "DV", size)
+            if x + tw > W - M:
+                break
+            if lv:
+                c.setFillColor(colors.HexColor(LEVEL_COLOR[lv]))
+                c.roundRect(x - 1 * mm, y - rh + 0.7 * mm, tw + 2 * mm, rh - 1.4 * mm, 1 * mm, stroke=0, fill=1)
+            c.setFillColor(colors.HexColor(LEVEL_TEXT[lv] if lv else "#1f1f1f"))
+            c.setFont("DVB" if lv else "DV", size)
+            c.drawString(x, y - rh / 2 - 1.1 * mm, t)
+            x += tw + 4 * mm
+        c.setStrokeColor(colors.HexColor("#dde3ea"))
+        c.setLineWidth(.4)
+        c.line(M, y - rh, W - M, y - rh)
+        y -= rh
+    return y - 4 * mm
 
 
 def official_warnings(report):
@@ -240,7 +316,7 @@ def build_pdf(report, now=None):
     y -= 3 * mm
     label_w = 44 * mm
     col_w = (W - 2 * M - label_w) / max(len(days), 1)
-    row_h = 8.3 * mm
+    row_h = 7.7 * mm
 
     def rng(pair, unit, nd=0, metric=None):
         lk, wr = pair
@@ -330,12 +406,12 @@ def build_pdf(report, now=None):
             main, extra = value(d)
             c.setFillColor(colors.HexColor(LEVEL_TEXT[k]))
             c.setFont("DVB", 10.5)
-            c.drawCentredString(x0 + col_w / 2, y - 4.4 * mm, main)
+            c.drawCentredString(x0 + col_w / 2, y - 3.9 * mm, main)
             if extra:
                 c.setFont("DVB" if extra.startswith(("⚠", "Aviso", "IPMA")) else "DV", 7.2)
                 c.setFillColor(colors.HexColor(LEVEL_TEXT[k] if k else WORST if ("até" in extra or "IPMA" in extra)
                                                else "#666666"))
-                c.drawCentredString(x0 + col_w / 2, y - 7.6 * mm, extra)
+                c.drawCentredString(x0 + col_w / 2, y - 6.8 * mm, extra)
         c.setStrokeColor(colors.HexColor("#dde3ea"))
         c.setLineWidth(.4)
         c.line(M, y - row_h, W - M, y - row_h)
@@ -349,6 +425,12 @@ def build_pdf(report, now=None):
     c.drawString(M, y, "Limiares IPMA: rajada 70 / 91 / >130 km/h; chuva em 1 h 10 / 21 / >40 mm. Trovoada estimada pela "
                        "energia convectiva (CAPE) nos modelos.")
     y -= 4 * mm
+
+    # Períodos críticos: quando ocorrem os picos dos parâmetros mais preocupantes (hora do máximo e janela)
+    try:
+        y = critical_periods(c, report, days, now, M, W, y)
+    except Exception:
+        pass
 
     # Gráfico
     try:
@@ -370,7 +452,7 @@ def build_pdf(report, now=None):
         y -= 2.5 * mm
         lw = 34 * mm
         cw = (W - 2 * M - lw) / len(week)
-        rh = 5.3 * mm
+        rh = 4.8 * mm
         c.setFillColor(colors.HexColor(NAVY))
         c.rect(M, y - 5.4 * mm, W - 2 * M, 5.4 * mm, stroke=0, fill=1)
         c.setFillColor(colors.white)

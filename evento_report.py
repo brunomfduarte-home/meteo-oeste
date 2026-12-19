@@ -123,7 +123,7 @@ def hourly(report, day, h0=10, h1=21):
             continue
         row = {"h": h}
         for key, field in (("Chuva 1h", "rain"), ("Rajada", "gust"), ("Vento médio", "wind"),
-                           ("Temperatura", "temp"), ("CAPE", "cape")):
+                           ("Temperatura", "temp"), ("Sensação", "feels"), ("CAPE", "cape")):
             vals = [v for v in ((det.get(m) or {}).get(key, [None] * (i + 1))[i] for m in MODELS)
                     if isinstance(v, (int, float))]
             band = ens.get(key) or {}
@@ -153,25 +153,37 @@ def hourly(report, day, h0=10, h1=21):
     return out
 
 
-def peak(rows, field, threshold, fmt_unit, nd=0, low=False):
-    """Período de pico: horas consecutivas em torno do máximo acima do limiar."""
-    vals = [(r["h"], r.get(field)) for r in rows if r.get(field) is not None]
+def peak(rows, field, threshold, fmt_unit, nd=0, ratio=0.95):
+    """Pico: hora do valor máximo, janela curta à volta dele (valor ≥ ratio × máximo) e, se for mais longo,
+    o período total acima do limiar. Responde a «quando?», não só a «quanto?»."""
+    vals = {r["h"]: r.get(field) for r in rows if r.get(field) is not None}
     if not vals:
         return None
-    h_best, v_best = (min if low else max)(vals, key=lambda x: x[1])
-    if (v_best > threshold) if not low else (v_best < threshold):
-        cut = v_best * (0.75 if not low else 1) if not low else v_best + 1.5
-        hours = [h for h, v in vals if (v >= cut and v > threshold) if not low] if not low else \
-            [h for h, v in vals if v <= cut]
-        block = [h_best]
-        for step in (-1, 1):
-            h = h_best + step
-            while h in hours:
-                block.append(h)
-                h += step
-        a, b = min(block), max(block) + 1
-        return {"from": a, "to": b, "value": v_best, "text": f"{a}h–{b}h", "fmt": f"{f(v_best, nd)} {fmt_unit}"}
-    return None
+    h_best = max(vals, key=vals.get)
+    v_best = vals[h_best]
+    if v_best <= threshold:
+        return None
+
+    def around(cut):
+        a = b = h_best
+        while (vals.get(a - 1) if vals.get(a - 1) is not None else -1) >= cut:
+            a -= 1
+        while (vals.get(b + 1) if vals.get(b + 1) is not None else -1) >= cut:
+            b += 1
+        return a, b + 1
+    cut = max(threshold, v_best * ratio)
+    a, b = around(cut)
+    a2, b2 = around(threshold + 1e-9)
+    when = f"às {h_best}h" if b - a == 1 else f"às {h_best}h (≥ {f(cut, nd)} das {a}h às {b}h)"
+    if (a2, b2) != (a, b):
+        when += f" · acima de {f(threshold, nd)} {fmt_unit} das {a2}h às {b2}h"
+    return {"from": a, "to": b, "at": h_best, "value": v_best, "cut": cut, "span": (a2, b2),
+            "text": f"{a}h–{b}h", "fmt": f"{f(v_best, nd)} {fmt_unit}", "when": when}
+
+
+def hour_of_max(rows, field):
+    vals = [(r["h"], r[field]) for r in rows if r.get(field) is not None]
+    return max(vals, key=lambda z: z[1]) if vals else (None, None)
 
 
 def warnings_for(report, day):
@@ -284,6 +296,7 @@ def cell(c, x, y, w, h, fill, value, arr="", bold=False, size=7.2, past=False, s
 EMPTY = "#eef1f5"
 RAIN_SCALE = [(0.5, EMPTY), (2, "#cfe3f7"), (5, "#8dbbe8"), (10, "#2f6db5")]  # depois: limiares IPMA (1h)
 GUST_SCALE = [(25, EMPTY), (40, "#d5dde7"), (55, "#9fb1c6"), (70, "#5d7896")]   # depois: limiares IPMA
+WIND_SCALE = [(15, EMPTY), (30, "#e1e7ee"), (45, "#b9c6d5"), (60, "#8396ad")]
 TEMP_SCALE = [(5, "#bcd5ef"), (12, "#dbe7f3"), (20, "#efeadf"), (26, "#ecdcc0"), (31, "#e3c9a0")]
 
 
@@ -295,6 +308,8 @@ def band_color(field, v):
         if lv:
             return params.WARN_COLORS[lv]
         return next((col for lim, col in RAIN_SCALE if v < lim), "#2f6db5")
+    if field == "wind":
+        return next((col for lim, col in WIND_SCALE if v < lim), "#5d7896")
     if field == "gust":
         lv = params.level("Rajada", v)
         if lv:
@@ -374,7 +389,7 @@ def day_grid(c, x, y, W, day, i, rows, report, now_):
         text(c, x + first + cw * (k + 0.5), y - th + 1.2 * mm, f"{r['h']}h", 7, True,
              "#9aa3ad" if past[k] else NAVY, "center")
     y -= th
-    sh, gap = 7 * mm, 1.4 * mm
+    sh, gap = 6.2 * mm, 1.0 * mm
     peaks = {}
 
     def bar(name, field, fill_fn, msg, extra=None):
@@ -394,9 +409,9 @@ def day_grid(c, x, y, W, day, i, rows, report, now_):
         if msg:
             m, a, b, *mode = msg
             if mode and mode[0] == "below":  # frase do pico por baixo da faixa (não tapa os valores)
-                y -= sh + 0.9 * mm
-                text(c, x + first + 0.5 * mm, y - 2.6 * mm, m, 7, True, "#1f1f1f")
-                y -= 3.4 * mm + gap
+                y -= sh + 0.7 * mm
+                text(c, x + first + 0.5 * mm, y - 2.4 * mm, m, 6.8, True, "#1f1f1f")
+                y -= 3.1 * mm + gap
                 return
             strip_label(c, x + first + cw * a, x + first + cw * b, y - sh, sh, m, None, bool(mode))
         y -= sh + gap
@@ -404,87 +419,94 @@ def day_grid(c, x, y, W, day, i, rows, report, now_):
     def span(p):
         return (p["from"] - rows[0]["h"], p["to"] - rows[0]["h"])
 
-    # Chuva (cor = intensidade; número pequeno = probabilidade de chover nessa hora)
-    p = peak(rows, "rain", 0.5, "mm/h", 1)
+    # Chuva (cor = intensidade; número pequeno = probabilidade de chover nessa hora; ⚡ = trovoada possível)
+    storms = [r["h"] for r in rows if r.get("storm")]
+    p = peak(rows, "rain", 0.5, "mm/h", 1, ratio=0.6)
     peaks["rain"] = p
 
-    def probs(k, r, col):
-        cx = x + first + cw * (k + 0.5)
-        tc = on(col) if luminance(col) < 0.55 else "#1f1f1f"
-        v = r.get("rain")
-        c.setFillColor(colors.HexColor(tc))
-        c.setFont("DVB", 7.6)
-        c.drawCentredString(cx, y - sh + 3.7 * mm, "–" if v is None or v < 0.05 else f(v, 1))
+    def two(top, bottom, bottom_bold=False, bottom_col=None):
+        def draw(k, r, col):
+            cx = x + first + cw * (k + 0.5)
+            dark = luminance(col) < 0.55
+            c.setFillColor(colors.HexColor(on(col) if dark else "#1f1f1f"))
+            c.setFont("DVB", 7.6)
+            c.drawCentredString(cx, y - sh + 3.8 * mm, top(r))
+            b_ = bottom(r)
+            if b_:
+                c.setFillColor(colors.HexColor(on(col) if dark else (bottom_col or "#1f4f86")))
+                c.setFont("DVB" if bottom_bold else "DV", 6.2)
+                c.drawCentredString(cx, y - sh + 0.9 * mm, b_)
+        return draw
+
+    def rain_prob_txt(r):
         pr = r.get("rain_prob")
-        if pr is not None:
-            c.setFillColor(colors.HexColor(on(col) if luminance(col) < 0.55 else "#1f4f86"))
-            c.setFont("DVB" if pr >= 0.5 else "DV", 6)
-            c.drawCentredString(cx, y - sh + 0.9 * mm, f"{'~' if r.get('rain_prob_est') else ''}{round(pr * 100)}%")
+        return None if pr is None else f"{'~' if r.get('rain_prob_est') else ''}{round(pr * 100)}%"
     if p:
         sel = [r for r in rows if p["from"] <= r["h"] < p["to"]]
         worst = max((r.get("rain_max") or 0) for r in sel)
         pr = max((r.get("rain_prob") or 0) for r in sel)
-        msg = (f"▲ Pico de chuva {p['text']}: até {f(p['value'], 1)} mm/h · probabilidade {round(pr * 100)}%"
+        msg = (f"▲ Pico de chuva {p['when']}: até {f(p['value'], 1)} mm/h · probabilidade {round(pr * 100)}%"
                + (f" · cenário gravoso {f(worst, 1)} mm/h" if worst > p["value"] + 0.4 else ""), 0, n, "below")
     else:
         total = sum((r.get("rain") or 0) for r in rows)
         pr = max([r.get("rain_prob") or 0 for r in rows] + [0])
         msg = (f"Sem chuva significativa (total {f(total, 1)} mm entre as {rows[0]['h']}h e as {rows[-1]['h'] + 1}h"
                f" · probabilidade máx. {round(pr * 100)}%)", 0, n, "below")
-    bar("☂ Chuva mm/h", "rain", lambda r: band_color("rain", r.get("rain")), msg, probs)
+    if storms:
+        msg = (msg[0] + f" · ⚡ trovoada possível {min(storms)}h–{max(storms) + 1}h",) + msg[1:]
+    rain_draw = two(lambda r: "–" if r.get("rain") is None or r["rain"] < 0.05 else f(r["rain"], 1), rain_prob_txt)
 
-    # Vento: cor pela rajada, setas pela direção do vento médio
+    def rain_cells(k, r, col):
+        rain_draw(k, r, col)
+        if r.get("storm"):
+            c.setFillColor(colors.HexColor("#b8860b" if luminance(col) > 0.55 else YELLOW))
+            c.setFont("DVB", 7)
+            c.drawString(x + first + cw * k + 0.6 * mm, y - 2.6 * mm, "⚡")
+    bar("☂ Chuva", "rain", lambda r: band_color("rain", r.get("rain")), msg, rain_cells)
+
+    # Rajadas: valor hora a hora; cor = intensidade; frase com a hora do pico e a janela
     p = peak(rows, "gust", 40, "km/h")
     peaks["gust"] = p
-
-    def arrows(k, r, col):
-        cx = x + first + cw * (k + 0.5)
-        tc = on(col) if luminance(col) < 0.55 else "#1f1f1f"
-        c.setFillColor(colors.HexColor(tc))
-        c.setFont("DVB", 7.6)
-        c.drawCentredString(cx, y - sh + 3.9 * mm, f(r.get("wind")))
-        name, arr = direction(r.get("dir"))
-        if arr:
-            c.setFillColor(colors.HexColor(on(col) if luminance(col) < 0.55 else NAVY))
-            c.setFont("DVB", 8.4)
-            c.drawCentredString(cx, y - sh + 0.8 * mm, arr)
     if p:
-        dirs = [r.get("dir") for r in rows if p["from"] <= r["h"] < p["to"]]
-        dname, darr = direction(circ_mean(dirs))
         worst = max((r.get("gust_max") or 0) for r in rows if p["from"] <= r["h"] < p["to"])
-        wmax = max((r.get("wind") or 0) for r in rows if p["from"] <= r["h"] < p["to"])
-        msg = (f"▲ Pico de vento {p['text']}: médio até {f(wmax)} km/h · rajadas até {f(p['value'])} km/h"
-               + (f" · de {dname} {darr}" if dname else "")
+        msg = (f"▲ Rajada máxima {p['when']}: {f(p['value'])} km/h"
                + (f" · cenário gravoso {f(worst)} km/h" if worst > p["value"] + 4 else ""), 0, n, "below")
     else:
-        dname, darr = direction(circ_mean([r.get("dir") for r in rows]))
-        gmax = max([r.get("gust") or 0 for r in rows] + [0])
-        wmax = max([r.get("wind") or 0 for r in rows] + [0])
-        msg = (f"Vento fraco a moderado: médio até {f(wmax)} km/h · rajadas até {f(gmax)} km/h"
-               + (f" · de {dname} {darr}" if dname else ""), 0, n, "below")
-    bar("≋ Vento km/h", "gust", lambda r: band_color("gust", r.get("gust")), msg, arrows)
+        hx, gx = hour_of_max(rows, "gust")
+        msg = (f"Rajadas fracas a moderadas: máx. {f(gx)} km/h às {hx}h" if hx is not None
+               else "Rajadas sem dados", 0, n, "below")
+    bar("≋ Rajadas", "gust", lambda r: band_color("gust", r.get("gust")), msg,
+        two(lambda r: f(r.get("gust")), lambda r: None))
 
-    # Temperatura
-    temps = [(k, r.get("temp")) for k, r in enumerate(rows) if r.get("temp") is not None]
+    # Vento médio: valor e seta para onde sopra
+    def wind_bottom(r):
+        return direction(r.get("dir"))[1] or None
+    hx, wx = hour_of_max(rows, "wind")
+    dname, darr = direction(circ_mean([r.get("dir") for r in rows if (r.get("wind") or 0) >= (wx or 0) * 0.8]))
+    msg = (f"Vento médio máx. {f(wx)} km/h às {hx}h" + (f" · de {dname} {darr}" if dname else ""), 0, n, "below") \
+        if hx is not None else None
+    bar("➔ Vento médio", "wind", lambda r: band_color("wind", r.get("wind")), msg,
+        two(lambda r: f(r.get("wind")), wind_bottom, bottom_bold=True, bottom_col=NAVY))
+
+    # Temperatura e sensação térmica
+    def feels_txt(r):
+        v = r.get("feels")
+        return None if v is None else f"sens. {f(v)}°"
+    temps = [(r["h"], r.get("temp")) for r in rows if r.get("temp") is not None]
     msg = None
     if temps:
-        kx, tx = max(temps, key=lambda z: z[1])
-        kn, tn = min(temps, key=lambda z: z[1])
-        msg = (f"máx. {f(tx)} °C às {rows[kx]['h']}h · mín. {f(tn)} °C às {rows[kn]['h']}h", 0, n)
-    bar("☀ Temperatura", "temp", lambda r: band_color("temp", r.get("temp")), msg)
+        hx_, tx = max(temps, key=lambda z: z[1])
+        hn_, tn = min(temps, key=lambda z: z[1])
+        msg = f"Temperatura máx. {f(tx)} °C às {hx_}h · mín. {f(tn)} °C às {hn_}h"
+        fe = [(r["h"], r["feels"]) for r in rows if r.get("feels") is not None]
+        if fe:
+            hfn, fmin = min(fe, key=lambda z: z[1])
+            hfx, fmax = max(fe, key=lambda z: z[1])
+            msg += f" · sensação térmica {f(fmin)} °C ({hfn}h) a {f(fmax)} °C ({hfx}h)"
+        msg = (msg, 0, n, "below")
+    bar("☀ Temp. °C", "temp", lambda r: band_color("temp", r.get("temp")), msg,
+        two(lambda r: f(r.get("temp")), feels_txt, bottom_col="#5a4a2a"))
 
-    # Trovoada
-    storms = [k for k, r in enumerate(rows) if r.get("storm")]
-
-    def bolts(k, r, col):
-        if r.get("storm"):
-            c.setFillColor(colors.HexColor("#1f1f1f"))
-            c.setFont("DVB", 9)
-            c.drawCentredString(x + first + cw * (k + 0.5), y - sh + 1.8 * mm, "⚡")
-    msg = (f"trovoada possível {rows[min(storms)]['h']}h–{rows[max(storms)]['h'] + 1}h", min(storms), max(storms) + 1) \
-        if storms else None
-    bar("⚡ Trovoada", "storm", lambda r: YELLOW if r.get("storm") else EMPTY,
-        msg or ("sem trovoada prevista", 0, n, True), bolts)
     return y, peaks, warn
 
 
@@ -493,13 +515,13 @@ def peak_lines(day, i, rows, peaks):
     p = peaks.get("rain")
     if p:
         worst = max((r.get("rain_max") or 0) for r in rows if p["from"] <= r["h"] < p["to"])
-        out.append(f"☂ Chuva mais intensa {p['text']} · {p['fmt']} (até {f(worst, 1)} no cenário gravoso)")
+        out.append(f"☂ Chuva mais intensa {p['when']} · {p['fmt']} (até {f(worst, 1)} no cenário gravoso)")
     p = peaks.get("gust")
     if p:
         worst = max((r.get("gust_max") or 0) for r in rows if p["from"] <= r["h"] < p["to"])
         dirs = [r.get("dir") for r in rows if p["from"] <= r["h"] < p["to"]]
         name, arr = direction(circ_mean(dirs))
-        out.append(f"≋ Rajadas mais fortes {p['text']} · {p['fmt']} (até {f(worst)} km/h)"
+        out.append(f"≋ Rajada máxima {p['when']} · {p['fmt']} (até {f(worst)} km/h)"
                    + (f" · vento de {name} {arr}" if name else ""))
     storms = [r["h"] for r in rows if r.get("storm")]
     if storms:
@@ -639,8 +661,9 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         text(c, lx + 4 * mm, y, name, 6.5, False, "#444444")
         lx += 4.6 * mm + c.stringWidth(name, "DV", 6.5) + 2.2 * mm
     y -= 3.4 * mm
-    y = wrap(c, "Chuva: mm/h previstos (em cima) e probabilidade de chover (em baixo). Vento: velocidade média em "
-             "km/h e seta para onde sopra; a cor mostra a intensidade das rajadas. Esbatido = horas já decorridas.",
+    y = wrap(c, "Chuva: mm/h previstos (em cima) e probabilidade de chover (em baixo). Rajadas: km/h hora a hora. Vento "
+             "médio: km/h e seta para onde sopra. ⚡ = trovoada possível. Temperatura (em cima) e sensação térmica (em baixo, com vento e "
+             "humidade). Pico: hora do máximo e período em que se mantém perto dele. Esbatido = horas já decorridas.",
              M, y, W - 2 * M, size=6.5, leading=2.8 * mm, color="#555555")
     y -= 1.4 * mm
 
@@ -684,40 +707,6 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
             text(c, bx + cw / 2, y - 6.8 * mm, f"☂ {f(rain, 0)} mm{ptxt} · ≋ {f(gust)}", 6.6, False, tc, "center")
             text(c, bx + cw / 2, y - 10.2 * mm, f"☀ {f(tmin)}–{f(tmax)} °C", 6.8, False, tc, "center")
         y -= ch + 3 * mm
-
-    # Últimas 24 h
-    st, nc = last24(report)
-    text(c, M, y, "Últimas 24 h · o que se verificou (estações IPMA)", 9, True, NAVY)
-    y -= 3.8 * mm
-    if not st and not nc:
-        text(c, M + 1 * mm, y, "Observações IPMA indisponíveis nesta análise (sem resposta do IPMA). "
-             "Consulte o painel para a próxima atualização.", 7.2, False, "#555555")
-        y -= 3.4 * mm
-    if st:
-        parts = []
-        for s_ in st[:3]:
-            bits = []
-            if s_.get("rain_24h") is not None:
-                bits.append(f"chuva {f(s_['rain_24h'], 1)} mm"
-                            + (f" (máx. {f(s_['max_rain_1h'], 1)} mm/h)" if s_.get("max_rain_1h") is not None else ""))
-            if s_.get("max_wind") is not None:
-                bits.append(f"vento médio máx. {f(s_['max_wind'])} km/h")
-            if s_.get("temp_min") is not None and s_.get("temp_max") is not None:
-                bits.append(f"{f(s_['temp_min'])}–{f(s_['temp_max'])} °C")
-            if bits:
-                parts.append(f"{s_['name']}{' (litoral)' if s_.get('coastal') else ''}: " + " · ".join(bits))
-        for p_ in parts:
-            text(c, M + 1 * mm, y, "● " + p_, 7.2)
-            y -= 3.2 * mm
-    vs = []
-    for it in nc[:4]:
-        sym = {"acima do previsto": "↑", "abaixo do previsto": "↓"}.get(it.get("status"), "✓")
-        vs.append(f"{sym} {it['label']} {it['station']}: obs. {f(it.get('observed'), 1)} vs prev. "
-                  f"{f(it.get('forecast'), 1)} {it.get('unit', '')}")
-    if vs:
-        y = wrap(c, "Previsto vs observado (últimas horas): " + " · ".join(vs), M + 1 * mm, y, W - 2 * M - 2 * mm,
-                 size=7, leading=3 * mm)
-    y -= 1.5 * mm
 
     # Medidas de autoproteção
     hz = set()

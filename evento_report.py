@@ -392,8 +392,13 @@ def day_grid(c, x, y, W, day, i, rows, report, now_):
                 c.rect(x + first + cw * k, y - sh, cw - 0.5, sh, stroke=0, fill=1)
                 c.setFillAlpha(1)
         if msg:
-            m, a, b, *muted = msg
-            strip_label(c, x + first + cw * a, x + first + cw * b, y - sh, sh, m, None, bool(muted))
+            m, a, b, *mode = msg
+            if mode and mode[0] == "below":  # frase do pico por baixo da faixa (não tapa os valores)
+                y -= sh + 0.9 * mm
+                text(c, x + first + 0.5 * mm, y - 2.6 * mm, m, 7, True, "#1f1f1f")
+                y -= 3.4 * mm + gap
+                return
+            strip_label(c, x + first + cw * a, x + first + cw * b, y - sh, sh, m, None, bool(mode))
         y -= sh + gap
 
     def span(p):
@@ -404,47 +409,60 @@ def day_grid(c, x, y, W, day, i, rows, report, now_):
     peaks["rain"] = p
 
     def probs(k, r, col):
+        cx = x + first + cw * (k + 0.5)
+        tc = on(col) if luminance(col) < 0.55 else "#1f1f1f"
+        v = r.get("rain")
+        c.setFillColor(colors.HexColor(tc))
+        c.setFont("DVB", 7.6)
+        c.drawCentredString(cx, y - sh + 3.7 * mm, "–" if v is None or v < 0.05 else f(v, 1))
         pr = r.get("rain_prob")
-        if pr is not None and pr >= 0.1:
+        if pr is not None:
             c.setFillColor(colors.HexColor(on(col) if luminance(col) < 0.55 else "#1f4f86"))
-            c.setFont("DVB" if pr >= 0.5 else "DV", 6.4)
-            c.drawCentredString(x + first + cw * (k + 0.5), y - sh + 0.9 * mm,
-                                f"{'~' if r.get('rain_prob_est') else ''}{round(pr * 100)}%")
+            c.setFont("DVB" if pr >= 0.5 else "DV", 6)
+            c.drawCentredString(cx, y - sh + 0.9 * mm, f"{'~' if r.get('rain_prob_est') else ''}{round(pr * 100)}%")
     if p:
         sel = [r for r in rows if p["from"] <= r["h"] < p["to"]]
         worst = max((r.get("rain_max") or 0) for r in sel)
         pr = max((r.get("rain_prob") or 0) for r in sel)
-        msg = (f"chuva até {f(p['value'], 1)} mm/h · {p['text']} · prob. {round(pr * 100)}%"
-               + (f" (gravoso {f(worst, 1)})" if worst > p["value"] + 0.4 else ""), *span(p))
+        msg = (f"▲ Pico de chuva {p['text']}: até {f(p['value'], 1)} mm/h · probabilidade {round(pr * 100)}%"
+               + (f" · cenário gravoso {f(worst, 1)} mm/h" if worst > p["value"] + 0.4 else ""), 0, n, "below")
     else:
+        total = sum((r.get("rain") or 0) for r in rows)
         pr = max([r.get("rain_prob") or 0 for r in rows] + [0])
-        msg = None if pr >= 0.1 else ("sem chuva prevista", 0, n, True)
-    bar("☂ Chuva", "rain", lambda r: band_color("rain", r.get("rain")), msg, probs)
+        msg = (f"Sem chuva significativa (total {f(total, 1)} mm entre as {rows[0]['h']}h e as {rows[-1]['h'] + 1}h"
+               f" · probabilidade máx. {round(pr * 100)}%)", 0, n, "below")
+    bar("☂ Chuva mm/h", "rain", lambda r: band_color("rain", r.get("rain")), msg, probs)
 
     # Vento: cor pela rajada, setas pela direção do vento médio
     p = peak(rows, "gust", 40, "km/h")
     peaks["gust"] = p
 
     def arrows(k, r, col):
+        cx = x + first + cw * (k + 0.5)
+        tc = on(col) if luminance(col) < 0.55 else "#1f1f1f"
+        c.setFillColor(colors.HexColor(tc))
+        c.setFont("DVB", 7.6)
+        c.drawCentredString(cx, y - sh + 3.9 * mm, f(r.get("wind")))
         name, arr = direction(r.get("dir"))
         if arr:
             c.setFillColor(colors.HexColor(on(col) if luminance(col) < 0.55 else NAVY))
-            c.setFont("DVB", 10)
-            c.drawCentredString(x + first + cw * (k + 0.5), y - sh + 1.6 * mm, arr)
+            c.setFont("DVB", 8.4)
+            c.drawCentredString(cx, y - sh + 0.8 * mm, arr)
     if p:
         dirs = [r.get("dir") for r in rows if p["from"] <= r["h"] < p["to"]]
         dname, darr = direction(circ_mean(dirs))
         worst = max((r.get("gust_max") or 0) for r in rows if p["from"] <= r["h"] < p["to"])
-        msg = (f"rajadas até {f(p['value'])} km/h · {p['text']}" + (f" · de {dname} {darr}" if dname else "")
-               + (f" (gravoso {f(worst)})" if worst > p["value"] + 4 else ""), *span(p))
+        wmax = max((r.get("wind") or 0) for r in rows if p["from"] <= r["h"] < p["to"])
+        msg = (f"▲ Pico de vento {p['text']}: médio até {f(wmax)} km/h · rajadas até {f(p['value'])} km/h"
+               + (f" · de {dname} {darr}" if dname else "")
+               + (f" · cenário gravoso {f(worst)} km/h" if worst > p["value"] + 4 else ""), 0, n, "below")
     else:
-        msg = None
-    if not p:
         dname, darr = direction(circ_mean([r.get("dir") for r in rows]))
         gmax = max([r.get("gust") or 0 for r in rows] + [0])
-        msg = (f"vento fraco a moderado · rajadas até {f(gmax)} km/h" + (f" · de {dname}" if dname else ""),
-               0, n, True)
-    bar("≋ Vento", "gust", lambda r: band_color("gust", r.get("gust")), msg, arrows)
+        wmax = max([r.get("wind") or 0 for r in rows] + [0])
+        msg = (f"Vento fraco a moderado: médio até {f(wmax)} km/h · rajadas até {f(gmax)} km/h"
+               + (f" · de {dname} {darr}" if dname else ""), 0, n, "below")
+    bar("≋ Vento km/h", "gust", lambda r: band_color("gust", r.get("gust")), msg, arrows)
 
     # Temperatura
     temps = [(k, r.get("temp")) for k, r in enumerate(rows) if r.get("temp") is not None]
@@ -621,9 +639,10 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         text(c, lx + 4 * mm, y, name, 6.5, False, "#444444")
         lx += 4.6 * mm + c.stringWidth(name, "DV", 6.5) + 2.2 * mm
     y -= 3.4 * mm
-    text(c, M, y, "Setas no vento: para onde sopra (de onde vem no texto). Valores só no pico; esbatido = horas já "
-         "decorridas; agitação marítima só afeta atividades junto à costa.", 6.5, False, "#555555")
-    y -= 4.2 * mm
+    y = wrap(c, "Chuva: mm/h previstos (em cima) e probabilidade de chover (em baixo). Vento: velocidade média em "
+             "km/h e seta para onde sopra; a cor mostra a intensidade das rajadas. Esbatido = horas já decorridas.",
+             M, y, W - 2 * M, size=6.5, leading=2.8 * mm, color="#555555")
+    y -= 1.4 * mm
 
     # Antevisão 7 dias
     week = daily(report, now, 7)

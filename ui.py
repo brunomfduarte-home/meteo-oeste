@@ -6,6 +6,8 @@ cinzento = observado; amarelo/laranja/vermelho nas linhas de limiar = níveis de
 """
 from datetime import datetime, timedelta, timezone
 
+UI_VERSION = 2  # aumentar quando o painel precisar de funções/estilos novos deste módulo
+
 import altair as alt
 import pandas as pd
 import streamlit as st

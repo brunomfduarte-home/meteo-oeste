@@ -259,8 +259,23 @@ def build_pdf(report, now=None):
             extra = f"IPMA {LEVEL_NAME[ipma_lv]}" + (f" · até {worst}" if worst else "")
         return main, extra
 
+    def rain_prob(day):
+        """Probabilidade máxima de chuva ≥ 1 mm/h nesse dia (fração de cenários dos ensembles)."""
+        mg = report.get("meteogram") or {}
+        rp = (mg.get("rain_probability") or {}).get("1") or []
+        vals = [rp[i] for i, t in enumerate(mg.get("times") or [])
+                if i < len(rp) and rp[i] is not None and _t(t).astimezone(LISBON).date() == day]
+        return max(vals) if vals else None
+
+    def rain_cell(d):
+        main, extra = rng(d["rain_day"], "mm", "auto")
+        pr = rain_prob(d["date"])
+        if pr is not None:
+            extra = (extra + " · " if extra else "") + f"prob. {round(pr * 100)}%"
+        return main, extra
+
     rows = [
-        ("Chuva no dia", lambda d: rng(d["rain_day"], "mm", "auto"), lambda d: 0),
+        ("Chuva no dia", rain_cell, lambda d: 0),
         ("Chuva máx. em 1 h",
          lambda d: with_ipma(rng(d["rain1"], "mm", "auto", "Chuva 1h"), _lv("Chuva 1h", d["rain1"][0]),
                              ipma(d["date"], "precipita")),
@@ -393,20 +408,50 @@ def build_pdf(report, now=None):
         c.drawString(M + 2 * mm, y, "• " + a)
         y -= 4.2 * mm
 
-    # Nowcast e rodapé
+    # Últimas 24 h: o que se verificou (estações IPMA) e previsto vs observado
+    obs = report.get("observed") or {}
+    st = sorted([s_ for s_ in obs.get("stations") or []
+                 if s_.get("rain_24h") is not None or s_.get("max_wind") is not None], key=lambda s_: s_.get("km") or 99)
     now_items = (report.get("nowcast") or {}).get("items") or []
-    if now_items:
-        ok = sum(1 for i in now_items if i["status"] == "a verificar-se")
-        y -= 1 * mm
+    if st or now_items:
+        y -= 1.5 * mm
+        c.setFont("DVB", 9.5)
+        c.setFillColor(colors.HexColor(NAVY))
+        c.drawString(M, y, "Últimas 24 h · o que se verificou (estações IPMA)")
+        y -= 4.2 * mm
         c.setFont("DV", 7.8)
-        c.setFillColor(colors.HexColor("#333333"))
-        c.drawString(M, y, f"Verificação (nowcast, últimas 6 h): {ok} de {len(now_items)} comparações nas estações IPMA "
-                           "próximas estão dentro do previsto.")
+        c.setFillColor(colors.HexColor("#222222"))
+        for s_ in st[:2]:
+            bits = []
+            if s_.get("rain_24h") is not None:
+                bits.append(f"chuva {_fmt(s_['rain_24h'], 'mm', 1)}"
+                            + (f" (máx. {_fmt(s_['max_rain_1h'], 'mm/h', 1)})" if s_.get("max_rain_1h") is not None else ""))
+            if s_.get("max_wind") is not None:
+                bits.append(f"vento médio máx. {_fmt(s_['max_wind'], 'km/h')}")
+            if s_.get("temp_min") is not None and s_.get("temp_max") is not None:
+                bits.append(f"{_fmt(s_['temp_min'])} a {_fmt(s_['temp_max'], '°C')}")
+            if bits and y > 12 * mm:
+                c.drawString(M + 2 * mm, y, f"• {s_['name']}{' (litoral)' if s_.get('coastal') else ''}: " + " · ".join(bits))
+                y -= 3.8 * mm
+        if now_items and y > 11 * mm:
+            ok = sum(1 for i in now_items if i["status"] == "a verificar-se")
+            up = [i for i in now_items if i["status"] == "acima do previsto"]
+            down = [i for i in now_items if i["status"] == "abaixo do previsto"]
+            txt = f"Previsto vs observado (últimas 6 h): {ok} de {len(now_items)} dentro do previsto"
+            if up:
+                txt += " · ↑ acima: " + ", ".join(f"{i['label'].split(' (')[0].lower()} {i['station']}" for i in up[:2])
+            if down:
+                txt += " · ↓ abaixo: " + ", ".join(f"{i['label'].split(' (')[0].lower()} {i['station']}" for i in down[:2])
+            c.setFont("DV", 7.4)
+            while c.stringWidth(txt, "DV", 7.4) > W - 2 * M - 4 * mm and " · " in txt:
+                txt = txt.rsplit(" · ", 1)[0]
+            c.drawString(M + 2 * mm, y, txt)
+            y -= 3.6 * mm
     c.setFont("DV", 6.8)
     c.setFillColor(colors.HexColor("#666666"))
-    c.drawString(M, 10 * mm, "Fontes: IPMA (avisos e observações) e Open-Meteo (ECMWF, GFS, ICON, Météo-France e ensembles).")
-    c.drawString(M, 6.5 * mm, "Documento de apoio à decisão: os avisos oficiais são os do IPMA.")
-    c.drawRightString(W - M, 6.5 * mm, "meteo-oeste-smpc-obidos.streamlit.app")
+    c.drawString(M, 7.5 * mm, "Fontes: IPMA (avisos e observações) e Open-Meteo (ECMWF, GFS, ICON, Météo-France e ensembles).")
+    c.drawString(M, 4.5 * mm, "Documento de apoio à decisão: os avisos oficiais são os do IPMA.")
+    c.drawRightString(W - M, 4.5 * mm, "meteo-oeste-smpc-obidos.streamlit.app")
     c.showPage()
     c.save()
     return buf.getvalue()

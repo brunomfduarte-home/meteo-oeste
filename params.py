@@ -66,7 +66,7 @@ METRICS = {
 
 # Variáveis pedidas ao Open-Meteo e unidades esperadas
 ATM_VARS = {"precipitation": "mm", "wind_gusts_10m": "km/h", "wind_speed_10m": "km/h", "temperature_2m": "°C",
-            "snowfall": "cm", "visibility": "m", "cape": "J/kg"}
+            "snowfall": "cm", "visibility": "m", "cape": "J/kg", "wind_direction_10m": "°"}
 MARINE_VARS = {"wave_height": "m", "swell_wave_height": "m", "wave_period": "s", "wave_direction": "°"}
 SIGNED = {"temperature_2m"}  # variáveis que podem ser negativas
 

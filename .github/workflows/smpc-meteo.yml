@@ -200,6 +200,56 @@ jobs:
           SMPC_TEST_ALERT: ${{ inputs.testar_alerta }}
           SMPC_FOGO_URL: ${{ vars.SMPC_FOGO_URL || 'https://perigo-incendio-smpc-obidos.streamlit.app/' }}
         run: python notify_fogo.py "$RUNNER_TEMP/fogo.json"
+  queimas:
+    # Pedidos de queimas/queimadas de Óbidos (plataforma ICNF, conta municipal) — a cada execução (15 min).
+    # Só dados agregados (contagens por dia, estado, freguesia); nada pessoal sai deste job.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: smpc-queimas
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Recolher pedidos e guardar no ramo queimas-data
+        id: queimas
+        continue-on-error: true
+        shell: bash
+        env:
+          ICNF_QQ_USER: ${{ secrets.ICNF_QQ_USER }}
+          ICNF_QQ_PASS: ${{ secrets.ICNF_QQ_PASS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ICNF_QQ_USER:-}" ]; then echo "Segredos ICNF não configurados."; exit 0; fi
+          source .github/scripts/retry.sh
+          git config --global http.lowSpeedLimit 1000
+          git config --global http.lowSpeedTime 20
+          git config user.name 'SMPC Meteorologia'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          branch=refs/heads/queimas-data
+          status=0
+          RETRY_OK=2 retry git ls-remote --exit-code origin "$branch" || status=$?
+          if [ "$status" -eq 0 ]; then
+            retry git fetch --no-tags origin "$branch"
+            git show FETCH_HEAD:queimas.json > "$RUNNER_TEMP/queimas-previous.json" || true
+          fi
+          python queimas.py --previous "$RUNNER_TEMP/queimas-previous.json" --output "$RUNNER_TEMP/queimas.json"
+          tree=$(printf '100644 blob %s\tqueimas.json\n' "$(git hash-object -w "$RUNNER_TEMP/queimas.json")" | git mktree)
+          commit=$(git commit-tree "$tree" -m "Pedidos de queimas · Óbidos (agregado)")
+          retry git push --force origin "$commit:$branch"
+      - name: Alertas de pedidos
+        if: steps.queimas.outcome == 'success'
+        continue-on-error: true
+        env:
+          SMPC_NTFY_TOPIC: ${{ secrets.SMPC_NTFY_TOPIC }}
+          SMPC_NTFY_SERVER: ${{ secrets.SMPC_NTFY_SERVER }}
+          SMPC_NTFY_TOKEN: ${{ secrets.SMPC_NTFY_TOKEN }}
+          SMPC_TELEGRAM_TOKEN: ${{ secrets.SMPC_TELEGRAM_TOKEN }}
+          SMPC_TELEGRAM_CHAT: ${{ secrets.SMPC_TELEGRAM_CHAT }}
+        run: |
+          if [ -f "$RUNNER_TEMP/queimas.json" ]; then python notify_queimas.py "$RUNNER_TEMP/queimas.json"; fi
   manter-painel:
     # O Streamlit Community Cloud adormece apps sem visitas e mostra um ecrã de "app a dormir".
     # Uma vez por hora abre-se o painel num navegador real e, se estiver a dormir, acorda-se.

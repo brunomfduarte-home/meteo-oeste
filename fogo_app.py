@@ -19,6 +19,8 @@ import pirometeo as pm
 UTC = timezone.utc
 REPO = "brunomfduarte-home/meteo-oeste"
 DATA_URL = f"https://raw.githubusercontent.com/{REPO}/fogo-data/fogo.json"
+QUEIMAS_URL = f"https://raw.githubusercontent.com/{REPO}/queimas-data/queimas.json"
+ICNF_QQ = "https://fogos.icnf.pt:8443/queimasqueimadas/"
 METEO_URL = "https://meteo-oeste-smpc-obidos.streamlit.app/"
 IPMA_URL = "https://www.ipma.pt/pt/riscoincendio/rcm.pt/"
 ASSETS = Path(__file__).with_name("assets")
@@ -84,6 +86,18 @@ def read():
         return json.loads(Path(os.environ["SMPC_FOGO_FILE"]).read_text(encoding="utf-8"))
     with urlopen(Request(DATA_URL, headers={"User-Agent": "SMPC-Obidos-fogo-app"}), timeout=20) as r:
         return json.load(r)
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def read_queimas():
+    import os
+    if os.getenv("SMPC_QUEIMAS_FILE"):
+        return json.loads(Path(os.environ["SMPC_QUEIMAS_FILE"]).read_text(encoding="utf-8"))
+    try:
+        with urlopen(Request(QUEIMAS_URL, headers={"User-Agent": "SMPC-Obidos-fogo-app"}), timeout=20) as r:
+            return json.load(r)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 @st.cache_resource
@@ -398,12 +412,62 @@ with tabs[6]:
         st.markdown(f"{day_label(d['date'], i)}: {rcm_pill(r)} {pm.USO_FOGO.get(r or 1)}", unsafe_allow_html=True)
     st.caption("Resumo do DL 82/2021 na redação atual. Em Situação de Alerta decretada pelo Governo prevalecem as "
                "medidas aí definidas.")
-    q = report.get("queimas")
-    if q:
-        st.subheader("Pedidos de queimas e queimadas · Óbidos (ICNF)")
-        st.dataframe(pd.DataFrame(q.get("pedidos", [])), hide_index=True, use_container_width=True)
+    q = read_queimas()
+    st.subheader("Pedidos de queimas e queimadas · Óbidos (ICNF)")
+    if not q:
+        st.info("Pedidos ainda não disponíveis (recolha a cada 15 min a partir da plataforma do ICNF).")
     else:
-        st.info("Ligação aos pedidos da plataforma de queimas e queimadas do ICNF em preparação.")
+        st.caption(f"Atualizado: {local(q['gerado_em'])} · {q['fonte']} · {q['nota']} · "
+                   f"[Abrir plataforma ICNF]({ICNF_QQ})")
+        res = q.get("resumo") or {}
+        ph, pp = res.get("pendentes_hoje") or {}, res.get("pendentes_proximos") or {}
+        tot = q.get("totais") or {}
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Pendentes hoje", (ph.get("queimas") or 0) + (ph.get("queimadas") or 0))
+        c2.metric("Pendentes próximos dias", (pp.get("queimas") or 0) + (pp.get("queimadas") or 0))
+        c3.metric("Pedidos agendados (hoje em diante)", sum(v["total"] for v in (q.get("proximos") or {}).values()))
+        c4.metric(f"Pedidos em {(q.get('ano') or {}).get('ano', '')}", (q.get("ano") or {}).get("total", 0))
+        rcm_by_day = {d["date"]: d.get("rcm") for d in daily}
+        rows_p = []
+        for d_, v in (q.get("proximos") or {}).items():
+            r_ = rcm_by_day.get(d_)
+            proib = (r_ or 0) >= 4 or (v.get("rcm_max") or 0) >= 4
+            rows_p.append({"Dia": d_, "Pedidos": v["total"],
+                           "Estados": ", ".join(f"{k}: {n}" for k, n in v["estado"].items()),
+                           "Freguesias": ", ".join(f"{k} ({n})" for k, n in v["freguesia"].items()),
+                           "Perigo IPMA previsto": pm.RCM_NAMES.get(r_, "—"),
+                           "RCM no pedido": v.get("rcm_max"),
+                           "Situação": "⛔ Dia com queimas PROIBIDAS" if proib else "Permitido com autorização/comunicação"})
+        if rows_p:
+            st.markdown("**Pedidos para hoje e dias seguintes**")
+            st.dataframe(pd.DataFrame(rows_p), hide_index=True, use_container_width=True)
+            if any(r_["Situação"].startswith("⛔") for r_ in rows_p):
+                st.error("Há pedidos para dias com perigo Muito elevado ou Máximo: as queimas estão proibidas. "
+                         "Verificar e contactar os requerentes pela plataforma do ICNF.")
+        else:
+            st.success("Sem pedidos agendados para hoje ou dias seguintes.")
+        last = q.get("ultimos_30d") or {}
+        if last:
+            hist_rows = [{"Dia": pd.Timestamp(d_), "Estado": k, "Pedidos": n}
+                         for d_, v in last.items() for k, n in v["estado"].items()]
+            st.markdown("**Últimos 30 dias**")
+            order = ["Autorizado / reúne condições", "Pendente", "Não autorizado", "Problema na data", "Outro"]
+            st.altair_chart(alt.Chart(pd.DataFrame(hist_rows)).mark_bar().encode(
+                x=alt.X("Dia:T", title=None, axis=alt.Axis(format="%d/%m")), y=alt.Y("Pedidos:Q", title="Pedidos"),
+                color=alt.Color("Estado:N", scale=alt.Scale(domain=order,
+                                range=["#2e9e4f", "#f6d21b", "#d7263d", "#f07f13", "#999999"])),
+                tooltip=["Dia:T", "Estado", "Pedidos"]).properties(height=220), use_container_width=True)
+        ano = q.get("ano") or {}
+        if ano.get("total"):
+            ca, cb = st.columns(2)
+            ca.markdown("**Estados no ano**")
+            ca.dataframe(pd.DataFrame([{"Estado": k, "Pedidos": v} for k, v in ano["estados"].items()]),
+                         hide_index=True, use_container_width=True)
+            cb.markdown("**Motivos mais frequentes**")
+            cb.dataframe(pd.DataFrame([{"Motivo": k, "Pedidos": v} for k, v in ano["motivos"].items()]),
+                         hide_index=True, use_container_width=True)
+        if q.get("issues"):
+            st.caption("Listas com falha nesta recolha: " + ", ".join(q["issues"]))
 
 # ---------- método ----------
 with tabs[7]:

@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-19T15:30:57.315204+00:00",
-  "records": 615,
+  "end": "2026-12-19T15:45:39.051983+00:00",
+  "records": 616,
   "max_level": "Vermelho",
   "title": "Agitação Marítima, Chuva 1h, Rajada, Vento · máximo Vermelho",
   "metrics": {
@@ -113,9 +113,9 @@
   ],
   "observed_peaks": {
     "wind": {
-      "value": 41.8,
-      "station": "Cabo Carvoeiro",
-      "t": "2026-12-19T14:00:00+00:00"
+      "value": 51.1,
+      "station": "Torres Vedras, Dois Portos",
+      "t": "2026-12-19T15:00:00+00:00"
     },
     "rain_1h": {
       "value": 12.2,
@@ -172,11 +172,11 @@
     {
       "metric": "Rajada",
       "observed": {
-        "value": 41.8,
-        "station": "Cabo Carvoeiro",
-        "t": "2026-12-19T14:00:00+00:00"
+        "value": 51.1,
+        "station": "Torres Vedras, Dois Portos",
+        "t": "2026-12-19T15:00:00+00:00"
       },
-      "forecast_at": "2026-12-19T15:30:57.315204+00:00",
+      "forecast_at": "2026-12-19T15:45:39.051983+00:00",
       "likely": 68.4,
       "worst": 76.2,
       "deterministic": {

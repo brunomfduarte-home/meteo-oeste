@@ -62,7 +62,7 @@ def _lv(metric, v):
 
 
 def _chart(report, now):
-    """Gráfico de 72 h: rajada, chuva (1 h) e temperatura. Verde = mais provável, vermelho = mais gravoso."""
+    """Gráfico de 72 h: vento médio (com direção), rajada, chuva (1 h) e temperatura. Verde = mais provável, vermelho = mais gravoso."""
     mg = report["meteogram"]
     times = [_t(x) for x in mg["times"]]
     keep = [i for i, t in enumerate(times) if now - timedelta(hours=1) <= t <= now + timedelta(hours=72)]
@@ -80,8 +80,8 @@ def _chart(report, now):
 
     font = font_manager.FontProperties(fname=str(Path(matplotlib.get_data_path()) / "fonts/ttf/DejaVuSans.ttf"))
     plt.rcParams.update({"font.family": font.get_name(), "font.size": 7.5})
-    fig, axes = plt.subplots(1, 3, figsize=(7.4, 1.6), dpi=200)
-    panels = [("Rajada", "Rajada (km/h)", (), [70, 91, 130]), ("Chuva 1h", "Chuva em 1 h (mm)", ("ECMWF",), [10, 21, 40]),
+    fig, axes = plt.subplots(1, 4, figsize=(7.4, 1.65), dpi=200)
+    panels = [("Vento médio", "Vento médio (km/h)", (), []), ("Rajada", "Rajada (km/h)", (), [70, 91, 130]), ("Chuva 1h", "Chuva em 1 h (mm)", ("ECMWF",), [10, 21, 40]),
               ("Temperatura", "Temperatura (°C)", (), [])]
     for ax, (key, title, skip, thr) in zip(axes, panels):
         likely, worst = lines(key, skip)
@@ -108,7 +108,16 @@ def _chart(report, now):
         ax.spines[["top", "right"]].set_visible(False)
         if key != "Temperatura":
             ax.set_ylim(bottom=0)
-    axes[0].legend(loc="upper left", fontsize=6.5, frameon=False)
+        if key == "Vento médio":  # setas: para onde sopra o vento (média dos modelos), de 6 em 6 h
+            from evento_report import circ_mean, direction
+            ax.set_ylim(0, top * 1.3 + 2)
+            for j in range(3, len(keep), 6):
+                i = keep[j]
+                _, arr = direction(circ_mean([(det.get(n) or {}).get("Direção", [None] * len(times))[i] for n in MODELS]))
+                if arr:
+                    ax.text(x[j], top * 1.17 + 1, arr, ha="center", va="center", fontsize=7.5, color=NAVY,
+                            fontweight="bold")
+    axes[1].legend(loc="upper left", fontsize=6, frameon=False)
     fig.tight_layout(pad=.4)
     buf = io.BytesIO()
     fig.savefig(buf, format="png")
@@ -420,7 +429,7 @@ def build_pdf(report, now=None):
     c.setFillColor(colors.HexColor("#555555"))
     y -= 3.6 * mm
     c.drawString(M, y, "Cor = nível mais alto entre o valor mais provável e o aviso IPMA do dia. ⚠ = o cenário mais gravoso "
-                       "atinge um nível de aviso.")
+                       "atinge um nível de aviso. Setas no gráfico do vento médio: para onde sopra.")
     y -= 3.2 * mm
     c.drawString(M, y, "Limiares IPMA: rajada 70 / 91 / >130 km/h; chuva em 1 h 10 / 21 / >40 mm. Trovoada estimada pela "
                        "energia convectiva (CAPE) nos modelos.")

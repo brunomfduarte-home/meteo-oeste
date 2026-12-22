@@ -529,40 +529,49 @@ def peak_lines(day, i, rows, peaks):
 
 
 LEVEL_NAME = {1: "amarelo", 2: "laranja", 3: "vermelho"}
-# proposta por nível IPMA: 0 manter · amarelo condicionar · laranja/vermelho encerrar ou adiar
+# Proposta do SMPC: 0 manter · 1 condicionar · 2 suspender (sem público sob estruturas / interromper) · 3 encerrar
 DECISION = {0: ("MANTER", GREEN, "#ffffff"), 1: ("CONDICIONAR", YELLOW, "#1f1f1f"),
-            2: ("ENCERRAR / ADIAR", ORANGE, "#1f1f1f"), 3: ("ENCERRAR / ADIAR", RED, "#ffffff")}
+            2: ("SUSPENDER", ORANGE, "#1f1f1f"), 3: ("ENCERRAR", RED, "#ffffff")}
+
+# Grelha de vento para eventos (rajadas, no local ou previstas): limiares operacionais das estruturas temporárias
+# (EN 14960: insufláveis até 38 km/h) combinados com os avisos IPMA (amarelo ≥ 70 · laranja ≥ 91 km/h).
+WIND_GRID = [
+    (38, 0, None, None, None),
+    (50, 1, "Vento moderado · rajadas {g} km/h",
+     "toldos, faixas e objetos leves podem ser deslocados; insufláveis instáveis",
+     "Parar insufláveis (limite 38 km/h ou o do fabricante), recolher toldos e objetos leves."),
+    (70, 1, "Vento forte · rajadas {g} km/h",
+     "queda de ramos, tendas e estruturas ligeiras instáveis, objetos projetados",
+     "Fechar laterais, suspender atividades sob tendas e estruturas ligeiras, fechar o acesso às muralhas."),
+    (91, 2, "Vento muito forte · rajadas {g} km/h (nível amarelo IPMA)",
+     "queda de árvores e ramos, danos em tendas, palcos e coberturas",
+     "Suspender: nenhum público sob tendas, palcos ou estruturas temporárias; afastar o público de árvores."),
+    (999, 3, "Vento extremo · rajadas {g} km/h (nível laranja/vermelho IPMA)",
+     "danos em estruturas e coberturas, queda de árvores e postes, cortes de energia",
+     "Encerrar o evento ao ar livre e contactar o SMPC."),
+]
 ACTIONS = {
-    "Rajada": {1: "Desligar insufláveis, fixar ou fechar tendas, palcos e faixas, recolher objetos soltos, afastar o público de árvores.",
-               2: "Não usar tendas, palcos, insufláveis nem estruturas temporárias. Adiar ou passar para espaço fechado."},
     "Chuva": {1: "Garantir abrigo para o público, proteger quadros e cabos elétricos, sinalizar piso escorregadio.",
-              2: "Adiar ou passar para espaço coberto; acessos e parques podem inundar."},
-    "Trovoada": {1: "Interromper ao primeiro trovão e abrigar o público em edifício; retomar 30 min depois do último.",
-                 2: "Adiar: trovoada forte com chuva intensa ou rajadas; não manter público ao ar livre."},
+              3: "Encerrar o evento ao ar livre; acessos e parques podem inundar. Contactar o SMPC."},
+    "Trovoada": {2: "Interromper ao primeiro trovão e abrigar o público em edifício; retomar 30 min depois do último.",
+                 3: "Encerrar: trovoada forte com granizo ou rajadas; não manter público ao ar livre."},
     "Tempo Quente": {1: "Sombra e água para o público, posto de primeiros socorros, evitar esforço entre as 12h e as 17h.",
-                     2: "Adiar ou mudar para o fim do dia / espaço climatizado; risco para crianças e idosos."},
+                     3: "Encerrar ou mudar para o fim do dia / espaço climatizado; risco para crianças e idosos."},
     "Tempo Frio": {1: "Espaço abrigado e aquecido, atenção a crianças e idosos, piso gelado de manhã.",
-                   2: "Adiar ou passar para espaço aquecido; risco de gelo nos acessos."},
+                   3: "Encerrar ou passar para espaço aquecido; risco de gelo nos acessos."},
 }
-
-
-# Possíveis efeitos no evento (linguagem simples), por fenómeno e nível (1 amarelo · 2 laranja/vermelho · 0 abaixo do aviso)
 EFFECTS = {
-    "Rajada": {0: "objetos leves, toldos e faixas podem ser deslocados",
-               1: "queda de ramos e árvores, tendas, palcos e insufláveis instáveis, objetos projetados",
-               2: "danos em estruturas e coberturas, queda de árvores e postes, cortes de energia"},
     "Chuva": {0: "piso molhado e escorregadio, desconforto do público",
               1: "lençóis de água, piso escorregadio, equipamento elétrico molhado, menor afluência",
-              2: "inundação de acessos e estacionamentos, curto-circuitos, quedas e acidentes"},
-    "Trovoada": {0: "descargas elétricas possíveis, chuva e rajadas súbitas",
-                 1: "descargas elétricas, aguaceiros fortes e rajadas súbitas, por vezes granizo",
-                 2: "descargas elétricas frequentes, granizo, rajadas violentas, cortes de energia"},
+              3: "inundação de acessos e estacionamentos, curto-circuitos, quedas e acidentes"},
+    "Trovoada": {2: "descargas elétricas, aguaceiros fortes e rajadas súbitas, por vezes granizo",
+                 3: "descargas elétricas frequentes, granizo, rajadas violentas, cortes de energia"},
     "Tempo Quente": {0: "desconforto pelo calor ao sol",
                      1: "desidratação, insolação e golpes de calor, sobretudo em crianças e idosos",
-                     2: "golpes de calor graves e agravamento de doenças crónicas"},
+                     3: "golpes de calor graves e agravamento de doenças crónicas"},
     "Tempo Frio": {0: "desconforto pelo frio no fim do dia",
                    1: "hipotermia, piso com gelo de manhã e ao fim do dia",
-                   2: "hipotermia grave, gelo nos acessos, quedas"},
+                   3: "hipotermia grave, gelo nos acessos, quedas"},
 }
 
 
@@ -574,9 +583,10 @@ def _window(rows, test):
 
 
 def decision(rows, warn):
-    """Proposta única do SMPC para o evento segundo os limiares de aviso do IPMA (distrito de Leiria):
-    sem nível → manter · amarelo → condicionar · laranja/vermelho → encerrar ou adiar.
-    Conta o aviso IPMA em vigor e o nível que a previsão (valor mais provável) atinge no horário do evento."""
+    """Proposta única do SMPC para o evento.
+    Vento: grelha operacional para estruturas temporárias (38 / 50 / 70 km/h) + avisos IPMA (amarelo suspender,
+    laranja/vermelho encerrar). Trovoada: interromper (suspender). Chuva, calor e frio: avisos IPMA
+    (amarelo condicionar, laranja/vermelho encerrar). Conta o aviso em vigor e a previsão (valor mais provável)."""
     L = params.level
     off = {}
     for w in warn:
@@ -588,59 +598,72 @@ def decision(rows, warn):
                "Tempo Frio" if "frio" in ph else None)
         if key:
             off[key] = max(off.get(key, 0), w["level"])
-    hz = []  # (nível, risco, período, chave)
-    g = lambda r: round(r.get("gust") or 0)  # valores como são mostrados, para bater com as cores
+    up = lambda lv: 0 if not lv else (1 if lv == 1 else 3)  # nível IPMA → proposta (chuva, calor, frio)
+    hz = []  # (proposta, risco, período, efeito, ação)
+    g = lambda r: round(r.get("gust") or 0)  # valores como são mostrados
     rn = lambda r: round(r.get("rain") or 0, 1)
+
+    # Vento
     gmax = max([g(r) for r in rows] + [0])
-    lv = max(L("Rajada", gmax), off.get("Rajada", 0))
-    if lv:
-        hz.append((lv, f"Vento forte · rajadas até {f(gmax)} km/h", _window(rows, lambda r: L("Rajada", g(r)) >= 1)
-                   or _window(rows, lambda r: g(r) >= gmax - 5), "Rajada"))
+    gi0 = next(i for i, row in enumerate(WIND_GRID) if gmax < row[0])
+    gi = max(gi0, {0: 0, 1: 3, 2: 4, 3: 4}[off.get("Rajada", 0)])
+    if gi:
+        lo = WIND_GRID[gi - 1][0] if gi == gi0 else 50  # subido por aviso: período das rajadas fortes (≥ 50)
+        _, prop, risk, eff, act = WIND_GRID[gi]
+        hz.append((prop, risk.format(g=f"até {f(gmax)}"),
+                   _window(rows, lambda r: g(r) >= min(lo, gmax)) or "todo o horário do evento", eff, act))
+
+    # Trovoada
+    st = [r for r in rows if r.get("storm")]
+    if st or off.get("Trovoada"):
+        lv = 3 if off.get("Trovoada", 0) >= 2 else 2
+        hz.append((lv, "Trovoada possível" + (f" (aviso {LEVEL_NAME[off['Trovoada']]} IPMA)" if off.get("Trovoada") else ""),
+                   _window(rows, lambda r: r.get("storm")) or "todo o horário do evento",
+                   EFFECTS["Trovoada"][lv], ACTIONS["Trovoada"][lv]))
+
+    # Chuva
     rmax = max([rn(r) for r in rows] + [0])
     r6 = max([sum(rn(x) for x in rows[i:i + 6]) for i in range(len(rows))] + [0])
     lv = max(L("Chuva 1h", rmax), L("Chuva 6h", r6), off.get("Chuva", 0))
     if lv:
-        hz.append((lv, f"Chuva forte · até {f(rmax)} mm numa hora, {f(r6)} mm em 6 h",
-                   _window(rows, lambda r: rn(r) >= min(10, rmax)) or _window(rows, lambda r: rn(r) >= 2), "Chuva"))
-    st = [r for r in rows if r.get("storm")]
-    lv_st = max([min(L("Chuva 1h", rn(r)) + 0, 3) for r in st] + [L("Rajada", g(r)) for r in st] + [0])
-    lv = max(lv_st, off.get("Trovoada", 0))
-    if lv:
-        hz.append((lv, "Trovoada com chuva forte ou rajadas", _window(rows, lambda r: r.get("storm")), "Trovoada"))
+        hz.append((up(lv), f"Chuva forte · até {f(rmax)} mm numa hora, {f(r6)} mm em 6 h (nível {LEVEL_NAME[lv]} IPMA)",
+                   _window(rows, lambda r: rn(r) >= min(10, rmax)) or _window(rows, lambda r: rn(r) >= 2)
+                   or "todo o horário do evento", EFFECTS["Chuva"][up(lv)], ACTIONS["Chuva"][up(lv)]))
+
+    # Calor e frio
     temps = [r["temp"] for r in rows if r.get("temp") is not None]
     if temps:
         tmax, tmin = max(temps), min(temps)
-        lv = max(L("Tempo Quente", tmax), off.get("Tempo Quente", 0))
+        lv = max(L("Tempo Quente", round(tmax)), off.get("Tempo Quente", 0))
         if lv:
-            hz.append((lv, f"Tempo quente · até {f(tmax)} °C", _window(rows, lambda r: (r.get("temp") or 0) >= 31), "Tempo Quente"))
-        lv = max(L("Tempo Frio", tmin), off.get("Tempo Frio", 0))
+            hz.append((up(lv), f"Tempo quente · até {f(tmax)} °C (nível {LEVEL_NAME[lv]} IPMA)",
+                       _window(rows, lambda r: (r.get("temp") or 0) >= 31) or "todo o horário do evento",
+                       EFFECTS["Tempo Quente"][up(lv)], ACTIONS["Tempo Quente"][up(lv)]))
+        lv = max(L("Tempo Frio", round(tmin)), off.get("Tempo Frio", 0))
         if lv:
-            hz.append((lv, f"Tempo frio · até {f(tmin)} °C",
-                       _window(rows, lambda r: r.get("temp") is not None and r["temp"] <= -1), "Tempo Frio"))
-    keys = {h[3] for h in hz}
-    soft = []  # efeitos abaixo do aviso, para não surpreender a organização
-    if "Rajada" not in keys and gmax >= 50:
-        soft.append(EFFECTS["Rajada"][0] + f" (rajadas até {f(gmax)} km/h)")
-    if "Chuva" not in keys and rmax >= 1:
+            hz.append((up(lv), f"Tempo frio · até {f(tmin)} °C (nível {LEVEL_NAME[lv]} IPMA)",
+                       _window(rows, lambda r: r.get("temp") is not None and r["temp"] <= -1) or "todo o horário do evento",
+                       EFFECTS["Tempo Frio"][up(lv)], ACTIONS["Tempo Frio"][up(lv)]))
+
+    # Efeitos abaixo de qualquer limiar, para não surpreender a organização
+    soft = []
+    if not any(h[1].startswith("Chuva") for h in hz) and rmax >= 1:
         soft.append(EFFECTS["Chuva"][0])
-    if "Trovoada" not in keys and st:
-        soft.append(EFFECTS["Trovoada"][0])
-    if temps and "Tempo Quente" not in keys and max(temps) >= 27:
+    if temps and not any(h[1].startswith("Tempo quente") for h in hz) and max(temps) >= 27:
         soft.append(EFFECTS["Tempo Quente"][0])
-    if temps and "Tempo Frio" not in keys and min(temps) <= 5:
+    if temps and not any(h[1].startswith("Tempo frio") for h in hz) and min(temps) <= 5:
         soft.append(EFFECTS["Tempo Frio"][0])
     if not hz:
-        return {"level": 0, "risk": "Sem nível de aviso IPMA previsto no horário do evento", "period": None,
+        return {"level": 0, "risk": "Sem risco meteorológico relevante para o evento (rajadas abaixo de 38 km/h, sem aviso IPMA)",
+                "period": None,
                 "effects": "; ".join(soft[:2]).capitalize() + "." if soft else "Sem efeitos relevantes esperados.",
-                "actions": ["Realizar como previsto, com o plano de segurança habitual."]}
+                "actions": ["Realizar como previsto, vigiando as estruturas, com o plano de segurança habitual."]}
     hz.sort(key=lambda z: -z[0])
-    top = hz[0][0]
-    return {"level": top,
-            "risk": " · ".join(f"{h[1]} (nível {LEVEL_NAME[h[0]]} IPMA)" for h in hz[:2]),
-            "period": " · ".join(dict.fromkeys(h[2] for h in hz[:2] if h[2])) or "todo o horário do evento",
-            "effects": ("; ".join([EFFECTS[h[3]][min(h[0], 2)] for h in hz[:2]] + soft[:max(0, 2 - len(hz))])
-                        .capitalize() + "."),
-            "actions": [ACTIONS[h[3]][min(h[0], 2)] for h in hz[:2]]}
+    return {"level": hz[0][0],
+            "risk": " · ".join(h[1] for h in hz[:2]),
+            "period": " · ".join(dict.fromkeys(h[2] for h in hz[:2])),
+            "effects": ("; ".join([h[3] for h in hz[:2]] + soft[:max(0, 2 - len(hz))]).capitalize() + "."),
+            "actions": [h[4] for h in hz[:2]]}
 
 
 def verdict(rows, warn):
@@ -786,9 +809,10 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         c.setLineWidth(.4)
         c.line(M, y - hgt, W - M, y - hgt)
         y -= hgt
-    y = wrap(c, "Proposta segundo os limiares de aviso do IPMA (distrito de Leiria): sem nível = manter · amarelo = condicionar · "
-             "laranja ou vermelho = encerrar ou adiar. Esta é a comunicação única do SMPC Óbidos para o evento; qualquer "
-             "alteração será enviada pelo mesmo canal. "
+    y = wrap(c, "Rajadas: < 38 km/h manter · 38–69 condicionar · ≥ 70 (aviso amarelo IPMA) suspender · aviso laranja/vermelho "
+             "encerrar. Trovoada: interromper ao primeiro trovão. Chuva, calor e frio: aviso amarelo IPMA condicionar, laranja/"
+             "vermelho encerrar. Se o fabricante indicar limite mais baixo, vale o do fabricante; medir o vento no local com "
+             "anemómetro. Esta é a comunicação única do SMPC Óbidos para o evento; alterações seguem pelo mesmo canal. "
              "Sempre: plano de emergência, responsável de segurança, ponto de encontro e saídas desimpedidas · 112.",
              M, y - 3.2 * mm, W - 2 * M, size=7, leading=3 * mm, bold=True, color="#333333")
     y -= 2 * mm

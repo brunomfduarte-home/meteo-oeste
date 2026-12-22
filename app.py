@@ -218,7 +218,7 @@ def event_pdf(generated_at, payload):
     """PDF para organizadores de eventos ao ar livre, gerado uma vez por análise."""
     import importlib
     import evento_report
-    if not hasattr(evento_report, "EFFECTS"):  # versão antiga em memória
+    if not hasattr(evento_report, "WIND_GRID"):  # versão antiga em memória
         importlib.reload(evento_report)
     return evento_report.build_pdf(json.loads(payload))
 

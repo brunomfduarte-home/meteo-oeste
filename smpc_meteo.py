@@ -128,7 +128,7 @@ def load_model(name):
     host = {"forecast": "api", "ensemble": "ensemble-api", "marine": "marine-api"}[service]
     url = f"https://{host}.open-meteo.com/v1/{service}?" + urlencode({
         "latitude": SEA_LAT if marine else LAT, "longitude": SEA_LON if marine else LON,
-        "models": model, "timezone": "GMT", "past_days": 1, "forecast_days": FORECAST_DAYS.get(name, 9),
+        "models": model, "timezone": "GMT", "past_days": 2, "forecast_days": FORECAST_DAYS.get(name, 9),
         "hourly": ",".join(wanted), **({} if marine else {"wind_speed_unit": "kmh", "precipitation_unit": "mm"}),
     })
     data = get_json(url)

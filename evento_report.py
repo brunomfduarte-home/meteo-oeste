@@ -873,26 +873,24 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
 
     # Antevisão 7 dias
     week = daily(report, now, 7)
-    text(c, M, y, "Antevisão a 7 dias", 9, True, NAVY)
+    text(c, M, y, f"Antevisão a 7 dias · proposta para o horário do evento ({h0}h–{h1}h)", 9, True, NAVY)
     y -= 1.5 * mm
     if week:
         cw = (W - 2 * M) / len(week)
         ch = 11 * mm
         for k, d in enumerate(week):
             bx = M + k * cw
-            lv = max(grid_level("gust", round((d.get("gust") or (None, 0))[1] or 0)),
-                     grid_level("rain", round((d.get("rain1") or (None, 0))[1] or 0, 1)), 0)
-            off = 0
-            for w in official_warnings(report)[0]:
-                try:
-                    ws, we = _t(w["start"]).astimezone(LISBON).date(), _t(w["end"]).astimezone(LISBON).date()
-                except (KeyError, TypeError, ValueError):
-                    continue
-                ph = (w.get("phenomenon") or "").lower()
-                if ws <= d["date"] <= we and "agita" not in ph:
-                    il = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}.get(w.get("level"), 0)
-                    off = max(off, il if ("quente" in ph or "frio" in ph) else {0: 0, 1: 2, 2: 3, 3: 3}[il])
-            lv = max(lv, off)
+            # mesma regra da comunicação: horário do evento, valor mais provável, avisos IPMA e chuva antecedente
+            ev = [r for r in hourly(report, d["date"], h0, h1) if r.get("gust") is not None or r.get("rain") is not None]
+            if d["date"] == now.astimezone(LISBON).date():
+                ev = [r for r in ev if r["h"] >= now.astimezone(LISBON).hour] or ev
+            if ev:
+                lv = decision(ev, warnings_for(report, d["date"]), antecedent_rain(report, d["date"], ev[0]["h"]))["level"]
+                gev = max((r.get("gust") or 0) for r in ev)
+            else:  # para lá do meteograma: valores diários mais prováveis
+                lv = max(grid_level("gust", round((d.get("gust") or (0, None))[0] or 0)),
+                         grid_level("rain", round((d.get("rain1") or (0, None))[0] or 0, 1)))
+                gev = None
             fill = {0: "#e8f5ec", 1: YELLOW, 2: ORANGE, 3: RED}[lv]
             tc_ = on(fill)
             c.setFillColor(colors.HexColor(fill))
@@ -901,7 +899,7 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
             dname = DIAS[d["date"].weekday()][:3].capitalize()
             text(c, bx + cw / 2, y - 3.1 * mm, f"{dname} {d['date']:%d/%m}", 7.2, True, tc, "center")
             rain = (d.get("rain_day") or (None, None))[0]
-            gust = (d.get("gust") or (None, None))[0]
+            gust = gev if gev is not None else (d.get("gust") or (None, None))[0]
             tmax = (d.get("tmax") or (None, None))[0]
             tmin = (d.get("tmin") or (None, None))[0]
             mg = report.get("meteogram") or {}

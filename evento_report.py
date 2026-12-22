@@ -301,26 +301,18 @@ TEMP_SCALE = [(5, "#bcd5ef"), (12, "#dbe7f3"), (20, "#efeadf"), (26, "#ecdcc0"),
 
 
 def band_color(field, v):
+    """Cor da célula = nível de aviso IPMA que o valor atinge (limiares do distrito de Leiria):
+    amarelo / laranja / vermelho; abaixo do limiar amarelo, cinzento claro (sem aviso)."""
     if v is None:
         return "#ffffff"
-    if field == "rain":
-        lv = params.level("Chuva 1h", v)
-        if lv:
-            return params.WARN_COLORS[lv]
-        return next((col for lim, col in RAIN_SCALE if v < lim), "#2f6db5")
-    if field == "wind":
-        return next((col for lim, col in WIND_SCALE if v < lim), "#5d7896")
-    if field == "gust":
-        lv = params.level("Rajada", v)
-        if lv:
-            return params.WARN_COLORS[lv]
-        return next((col for lim, col in GUST_SCALE if v < lim), "#5d7896")
-    if field == "temp":
-        lv = params.level("Tempo Quente", v)
-        if lv:
-            return params.WARN_COLORS[lv]
-        return next((col for lim, col in TEMP_SCALE if v < lim), "#e3c9a0")
-    return EMPTY
+    lv = 0
+    if field == "rain":  # nível sobre o valor tal como é mostrado (arredondado), para a cor bater com o número
+        lv = params.level("Chuva 1h", round(v, 1))
+    elif field == "gust":
+        lv = params.level("Rajada", round(v))
+    elif field == "temp":
+        lv = max(params.level("Tempo Quente", round(v)), params.level("Tempo Frio", round(v)))
+    return params.WARN_COLORS[lv] if lv else EMPTY
 
 
 def luminance(hexc):
@@ -760,7 +752,8 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         y, peaks, warn = day_grid(c, M, y, W - 2 * M, d, k, rows, report, now)
         y -= 1.4 * mm
 
-    y = wrap(c, "Cor = intensidade (azul: chuva · cinzento: vento · amarelo/laranja/vermelho: níveis de aviso IPMA). "
+    y = wrap(c, "Cor das células = nível de aviso IPMA atingido (rajada ≥ 70 / 91 / >130 km/h · chuva ≥ 10 / 21 / >40 mm/h · "
+             "temperatura ≥ 31 / 36 / >40 °C ou ≤ −1 / −4 / < −6 °C); cinzento = abaixo do aviso amarelo. "
              "Chuva: mm/h e probabilidade. Vento médio: seta para onde sopra. Temperatura e sensação térmica. "
              "⚡ trovoada possível. Esbatido = horas já decorridas.", M, y, W - 2 * M, size=6.4, leading=2.7 * mm, color="#555555")
     y -= 1.6 * mm

@@ -348,7 +348,7 @@ def day_grid(c, x, y, W, day, i, rows, report, now_):
     warn = warnings_for(report, day)
     top = max([w["level"] for w in warn if not w["marine"]] + [0])
     hdr_col = params.WARN_COLORS.get(top, NAVY)
-    hh = 6 * mm
+    hh = 5.4 * mm
     c.setFillColor(colors.HexColor(hdr_col))
     c.rect(x, y - hh, W, hh, stroke=0, fill=1)
     tcol = on(hdr_col)
@@ -376,12 +376,12 @@ def day_grid(c, x, y, W, day, i, rows, report, now_):
     BAR.update(x0=x + first, x1=x + W)
     past = [datetime(day.year, day.month, day.day, r["h"], tzinfo=LISBON) < now_ - timedelta(hours=1) for r in rows]
     # escala horária
-    th = 4.2 * mm
+    th = 3.8 * mm
     for k, r in enumerate(rows):
         text(c, x + first + cw * (k + 0.5), y - th + 1.2 * mm, f"{r['h']}h", 7, True,
              "#9aa3ad" if past[k] else NAVY, "center")
     y -= th
-    sh, gap = 5.6 * mm, 0.8 * mm
+    sh, gap = 5.1 * mm, 0.6 * mm
     peaks = {}
 
     def bar(name, field, fill_fn, msg, extra=None):
@@ -401,9 +401,9 @@ def day_grid(c, x, y, W, day, i, rows, report, now_):
         if msg:
             m, a, b, *mode = msg
             if mode and mode[0] == "below":  # frase do pico por baixo da faixa (não tapa os valores)
-                y -= sh + 0.5 * mm
-                text(c, x + first + 0.5 * mm, y - 2.3 * mm, m, 6.6, True, "#1f1f1f")
-                y -= 2.8 * mm + gap
+                y -= sh + 0.4 * mm
+                text(c, x + first + 0.5 * mm, y - 2.2 * mm, m, 6.4, True, "#1f1f1f")
+                y -= 2.7 * mm + gap
                 return
             strip_label(c, x + first + cw * a, x + first + cw * b, y - sh, sh, m, None, bool(mode))
         y -= sh + gap
@@ -422,12 +422,12 @@ def day_grid(c, x, y, W, day, i, rows, report, now_):
             dark = luminance(col) < 0.55
             c.setFillColor(colors.HexColor(on(col) if dark else "#1f1f1f"))
             c.setFont("DVB", 7.6)
-            c.drawCentredString(cx, y - sh + 3.2 * mm, top(r))
+            c.drawCentredString(cx, y - sh + 2.85 * mm, top(r))
             b_ = bottom(r)
             if b_:
                 c.setFillColor(colors.HexColor(on(col) if dark else (bottom_col or "#1f4f86")))
                 c.setFont("DVB" if bottom_bold else "DV", 6.2)
-                c.drawCentredString(cx, y - sh + 0.75 * mm, b_)
+                c.drawCentredString(cx, y - sh + 0.6 * mm, b_)
         return draw
 
     def rain_prob_txt(r):
@@ -546,6 +546,26 @@ ACTIONS = {
 }
 
 
+# Possíveis efeitos no evento (linguagem simples), por fenómeno e nível (1 amarelo · 2 laranja/vermelho · 0 abaixo do aviso)
+EFFECTS = {
+    "Rajada": {0: "objetos leves, toldos e faixas podem ser deslocados",
+               1: "queda de ramos e árvores, tendas, palcos e insufláveis instáveis, objetos projetados",
+               2: "danos em estruturas e coberturas, queda de árvores e postes, cortes de energia"},
+    "Chuva": {0: "piso molhado e escorregadio, desconforto do público",
+              1: "lençóis de água, piso escorregadio, equipamento elétrico molhado, menor afluência",
+              2: "inundação de acessos e estacionamentos, curto-circuitos, quedas e acidentes"},
+    "Trovoada": {0: "descargas elétricas possíveis, chuva e rajadas súbitas",
+                 1: "descargas elétricas, aguaceiros fortes e rajadas súbitas, por vezes granizo",
+                 2: "descargas elétricas frequentes, granizo, rajadas violentas, cortes de energia"},
+    "Tempo Quente": {0: "desconforto pelo calor ao sol",
+                     1: "desidratação, insolação e golpes de calor, sobretudo em crianças e idosos",
+                     2: "golpes de calor graves e agravamento de doenças crónicas"},
+    "Tempo Frio": {0: "desconforto pelo frio no fim do dia",
+                   1: "hipotermia, piso com gelo de manhã e ao fim do dia",
+                   2: "hipotermia grave, gelo nos acessos, quedas"},
+}
+
+
 def _window(rows, test):
     hs = [r["h"] for r in rows if test(r)]
     if not hs:
@@ -569,8 +589,8 @@ def decision(rows, warn):
         if key:
             off[key] = max(off.get(key, 0), w["level"])
     hz = []  # (nível, risco, período, chave)
-    g = lambda r: r.get("gust") or 0
-    rn = lambda r: r.get("rain") or 0
+    g = lambda r: round(r.get("gust") or 0)  # valores como são mostrados, para bater com as cores
+    rn = lambda r: round(r.get("rain") or 0, 1)
     gmax = max([g(r) for r in rows] + [0])
     lv = max(L("Rajada", gmax), off.get("Rajada", 0))
     if lv:
@@ -597,14 +617,29 @@ def decision(rows, warn):
         if lv:
             hz.append((lv, f"Tempo frio · até {f(tmin)} °C",
                        _window(rows, lambda r: r.get("temp") is not None and r["temp"] <= -1), "Tempo Frio"))
+    keys = {h[3] for h in hz}
+    soft = []  # efeitos abaixo do aviso, para não surpreender a organização
+    if "Rajada" not in keys and gmax >= 50:
+        soft.append(EFFECTS["Rajada"][0] + f" (rajadas até {f(gmax)} km/h)")
+    if "Chuva" not in keys and rmax >= 1:
+        soft.append(EFFECTS["Chuva"][0])
+    if "Trovoada" not in keys and st:
+        soft.append(EFFECTS["Trovoada"][0])
+    if temps and "Tempo Quente" not in keys and max(temps) >= 27:
+        soft.append(EFFECTS["Tempo Quente"][0])
+    if temps and "Tempo Frio" not in keys and min(temps) <= 5:
+        soft.append(EFFECTS["Tempo Frio"][0])
     if not hz:
         return {"level": 0, "risk": "Sem nível de aviso IPMA previsto no horário do evento", "period": None,
+                "effects": "; ".join(soft[:2]).capitalize() + "." if soft else "Sem efeitos relevantes esperados.",
                 "actions": ["Realizar como previsto, com o plano de segurança habitual."]}
     hz.sort(key=lambda z: -z[0])
     top = hz[0][0]
     return {"level": top,
             "risk": " · ".join(f"{h[1]} (nível {LEVEL_NAME[h[0]]} IPMA)" for h in hz[:2]),
             "period": " · ".join(dict.fromkeys(h[2] for h in hz[:2] if h[2])) or "todo o horário do evento",
+            "effects": ("; ".join([EFFECTS[h[3]][min(h[0], 2)] for h in hz[:2]] + soft[:max(0, 2 - len(hz))])
+                        .capitalize() + "."),
             "actions": [ACTIONS[h[3]][min(h[0], 2)] for h in hz[:2]]}
 
 
@@ -715,25 +750,38 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         live = [r for r in rows if not (d == now_l.date() and r["h"] < now_l.hour)] or rows
         dec = decision(live, warnings_for(report, d))
         word, col, tc = DECISION[dec["level"]]
-        lines = [("Risco: ", dec["risk"]), ("Período crítico: ", dec["period"] or "—")] + \
-                [("O que fazer: " if j == 0 else "", a_) for j, a_ in enumerate(dec["actions"])]
+        lines = [("Risco: ", dec["risk"]), ("Período crítico: ", dec["period"] or "—"),
+                 ("Possíveis efeitos: ", dec["effects"]), ("O que fazer: ", " ".join(dec["actions"]))]
         tx = M + dw + bw + 3 * mm
         tw = W - M - tx - 1 * mm
-        hgt = 2.2 * mm + sum(3.4 * mm * max(1, -(-int(c.stringWidth(l + t, "DV", 7.8)) // int(tw))) for l, t in lines)
-        hgt = max(hgt, 11.5 * mm)
+        FS, LD = 7.5, 3.15 * mm
+
+        def split(l, t):
+            lw_ = c.stringWidth(l, "DVB", FS)
+            out, line = [], ""
+            for w_ in t.split():
+                trial = (line + " " + w_).strip()
+                if c.stringWidth(trial, "DV", FS) > tw - lw_ and line:
+                    out.append(line)
+                    line = w_
+                else:
+                    line = trial
+            return lw_, out + [line]
+        parts = [(l, *split(l, t)) for l, t in lines]
+        hgt = max(2.6 * mm + LD * sum(len(p_[2]) for p_ in parts), 11 * mm)
         c.setFillColor(colors.HexColor("#f5f7fa" if k % 2 == 0 else "#ffffff"))
         c.rect(M, y - hgt, W - 2 * M, hgt, stroke=0, fill=1)
         text(c, M + 2 * mm, y - hgt / 2 - 1.2 * mm, label(d, k), 9, True, NAVY)
         c.setFillColor(colors.HexColor(col))
-        c.roundRect(M + dw, y - hgt + 2 * mm, bw, hgt - 4 * mm, 2 * mm, stroke=0, fill=1)
+        c.roundRect(M + dw, y - hgt + 1.6 * mm, bw, hgt - 3.2 * mm, 2 * mm, stroke=0, fill=1)
         size = 10 if len(word) < 12 else 8.6
         text(c, M + dw + bw / 2, y - hgt / 2 - 1.3 * mm, word, size, True, tc, "center")
-        yy = y - 3.6 * mm
-        for l, t in lines:
-            if l:
-                text(c, tx, yy, l, 7.8, True, "#1f1f1f")
-            yy = wrap(c, t, tx + (c.stringWidth(l, "DVB", 7.8) if l else c.stringWidth("O que fazer: ", "DVB", 7.8)),
-                      yy, tw - c.stringWidth("O que fazer: ", "DVB", 7.8), size=7.8, leading=3.4 * mm)
+        yy = y - 3.4 * mm
+        for l, lw_, ls in parts:
+            text(c, tx, yy, l, FS, True, "#1f1f1f")
+            for ln in ls:
+                text(c, tx + lw_, yy, ln, FS, False, "#222222")
+                yy -= LD
         c.setStrokeColor(colors.HexColor("#d5dce5"))
         c.setLineWidth(.4)
         c.line(M, y - hgt, W - M, y - hgt)
@@ -752,10 +800,8 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         y, peaks, warn = day_grid(c, M, y, W - 2 * M, d, k, rows, report, now)
         y -= 1.4 * mm
 
-    y = wrap(c, "Cor das células = nível de aviso IPMA atingido (rajada ≥ 70 / 91 / >130 km/h · chuva ≥ 10 / 21 / >40 mm/h · "
-             "temperatura ≥ 31 / 36 / >40 °C ou ≤ −1 / −4 / < −6 °C); cinzento = abaixo do aviso amarelo. "
-             "Chuva: mm/h e probabilidade. Vento médio: seta para onde sopra. Temperatura e sensação térmica. "
-             "⚡ trovoada possível. Esbatido = horas já decorridas.", M, y, W - 2 * M, size=6.4, leading=2.7 * mm, color="#555555")
+    y = wrap(c, "Cor = nível de aviso IPMA (rajada 70/91/130 km/h · chuva 10/21/40 mm/h · temp. 31/36/40 °C ou −1/−4/−6 °C). "
+             "Chuva: mm/h e probabilidade. Vento: seta para onde sopra. ⚡ trovoada. Esbatido = horas passadas.", M, y, W - 2 * M, size=6.4, leading=2.7 * mm, color="#555555")
     y -= 1.6 * mm
 
     # Antevisão 7 dias

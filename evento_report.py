@@ -536,59 +536,84 @@ def peak_lines(day, i, rows, peaks):
     return out
 
 
-DECISION = {0: ("MANTER", GREEN, "#ffffff"), 1: ("CONDICIONAR", ORANGE, "#1f1f1f"), 2: ("ENCERRAR / ADIAR", RED, "#ffffff")}
+LEVEL_NAME = {1: "amarelo", 2: "laranja", 3: "vermelho"}
+# proposta por nível IPMA: 0 manter · amarelo condicionar · laranja/vermelho encerrar ou adiar
+DECISION = {0: ("MANTER", GREEN, "#ffffff"), 1: ("CONDICIONAR", YELLOW, "#1f1f1f"),
+            2: ("ENCERRAR / ADIAR", ORANGE, "#1f1f1f"), 3: ("ENCERRAR / ADIAR", RED, "#ffffff")}
+ACTIONS = {
+    "Rajada": {1: "Desligar insufláveis, fixar ou fechar tendas, palcos e faixas, recolher objetos soltos, afastar o público de árvores.",
+               2: "Não usar tendas, palcos, insufláveis nem estruturas temporárias. Adiar ou passar para espaço fechado."},
+    "Chuva": {1: "Garantir abrigo para o público, proteger quadros e cabos elétricos, sinalizar piso escorregadio.",
+              2: "Adiar ou passar para espaço coberto; acessos e parques podem inundar."},
+    "Trovoada": {1: "Interromper ao primeiro trovão e abrigar o público em edifício; retomar 30 min depois do último.",
+                 2: "Adiar: trovoada forte com chuva intensa ou rajadas; não manter público ao ar livre."},
+    "Tempo Quente": {1: "Sombra e água para o público, posto de primeiros socorros, evitar esforço entre as 12h e as 17h.",
+                     2: "Adiar ou mudar para o fim do dia / espaço climatizado; risco para crianças e idosos."},
+    "Tempo Frio": {1: "Espaço abrigado e aquecido, atenção a crianças e idosos, piso gelado de manhã.",
+                   2: "Adiar ou passar para espaço aquecido; risco de gelo nos acessos."},
+}
 
 
 def _window(rows, test):
     hs = [r["h"] for r in rows if test(r)]
     if not hs:
         return None
-    return f"{min(hs)}h–{max(hs) + 1}h" if max(hs) > min(hs) else f"{hs[0]}h–{hs[0] + 1}h"
+    return f"{min(hs)}h–{max(hs) + 1}h"
 
 
 def decision(rows, warn):
-    """Proposta única do SMPC para o evento: manter (0), condicionar (1) ou encerrar/adiar (2).
-    Devolve o nível, o risco em linguagem simples, o período crítico e o que fazer."""
-    top = max([w["level"] for w in warn if not w["marine"]] + [0])
-    wphen = " ".join((w["phen"] or "").lower() for w in warn if not w["marine"])
-    hz = []  # (nível, prioridade, risco, período, ação)
+    """Proposta única do SMPC para o evento segundo os limiares de aviso do IPMA (distrito de Leiria):
+    sem nível → manter · amarelo → condicionar · laranja/vermelho → encerrar ou adiar.
+    Conta o aviso IPMA em vigor e o nível que a previsão (valor mais provável) atinge no horário do evento."""
+    L = params.level
+    off = {}
+    for w in warn:
+        if w["marine"]:
+            continue
+        ph = (w["phen"] or "").lower()
+        key = ("Rajada" if "vento" in ph else "Chuva" if ("precip" in ph or "chuva" in ph) else
+               "Trovoada" if "trovoada" in ph else "Tempo Quente" if "quente" in ph else
+               "Tempo Frio" if "frio" in ph else None)
+        if key:
+            off[key] = max(off.get(key, 0), w["level"])
+    hz = []  # (nível, risco, período, chave)
     g = lambda r: r.get("gust") or 0
     rn = lambda r: r.get("rain") or 0
     gmax = max([g(r) for r in rows] + [0])
-    if gmax >= 70 or (top >= 2 and "vento" in wphen):
-        hz.append((2, 3, f"Vento muito forte (rajadas até {f(gmax)} km/h)", _window(rows, lambda r: g(r) >= min(70, gmax)),
-                   "Não usar tendas, palcos, insufláveis nem estruturas temporárias. Adiar ou passar para espaço fechado."))
-    elif gmax >= 50 or (top >= 1 and "vento" in wphen):
-        hz.append((1, 3, f"Vento forte (rajadas até {f(gmax)} km/h)", _window(rows, lambda r: g(r) >= min(50, gmax)),
-                   "Desligar insufláveis, fixar ou fechar tendas e faixas, recolher objetos soltos, afastar o público de árvores."))
+    lv = max(L("Rajada", gmax), off.get("Rajada", 0))
+    if lv:
+        hz.append((lv, f"Vento forte · rajadas até {f(gmax)} km/h", _window(rows, lambda r: L("Rajada", g(r)) >= 1)
+                   or _window(rows, lambda r: g(r) >= gmax - 5), "Rajada"))
     rmax = max([rn(r) for r in rows] + [0])
-    pr = max([r.get("rain_prob") or 0 for r in rows if rn(r) >= 2] + [0])
-    if rmax >= 10 or (top >= 2 and ("precip" in wphen or "chuva" in wphen)):
-        hz.append((2, 2, f"Chuva muito forte (até {f(rmax, 0)} mm por hora)", _window(rows, lambda r: rn(r) >= min(10, rmax)),
-                   "Adiar ou passar para espaço coberto; acessos e parques podem inundar."))
-    elif (rmax >= 2 and pr >= 0.4) or (top >= 1 and ("precip" in wphen or "chuva" in wphen)):
-        hz.append((1, 2, f"Chuva (até {f(rmax, 0)} mm por hora, probabilidade {round(pr * 100)}%)",
-                   _window(rows, lambda r: rn(r) >= min(2, rmax)),
-                   "Garantir abrigo para o público, proteger quadros e cabos elétricos, sinalizar piso escorregadio."))
-    if any(r.get("storm") for r in rows) or (top >= 1 and "trovoada" in wphen):
-        hz.append((max(1, 2 if top >= 2 and "trovoada" in wphen else 1), 4, "Trovoada possível",
-                   _window(rows, lambda r: r.get("storm")),
-                   "Interromper ao primeiro trovão e abrigar o público em edifício; retomar 30 min depois do último."))
-    tmax = max([r.get("temp") for r in rows if r.get("temp") is not None] + [-99])
-    tmin = min([r.get("temp") for r in rows if r.get("temp") is not None] + [99])
-    if tmax >= 32 or (top >= 1 and "quente" in wphen):
-        hz.append((2 if tmax >= 38 or top >= 2 else 1, 1, f"Calor (até {f(tmax)} °C)", _window(rows, lambda r: (r.get("temp") or 0) >= 30),
-                   "Sombra e água para o público, posto de primeiros socorros, evitar esforço entre as 12h e as 17h."))
-    if tmin <= 3 or (top >= 1 and "frio" in wphen):
-        hz.append((1, 1, f"Frio (até {f(tmin)} °C)", _window(rows, lambda r: r.get("temp") is not None and r["temp"] <= 3),
-                   "Espaço abrigado e aquecido, atenção a crianças e idosos, piso gelado de manhã."))
+    r6 = max([sum(rn(x) for x in rows[i:i + 6]) for i in range(len(rows))] + [0])
+    lv = max(L("Chuva 1h", rmax), L("Chuva 6h", r6), off.get("Chuva", 0))
+    if lv:
+        hz.append((lv, f"Chuva forte · até {f(rmax)} mm numa hora, {f(r6)} mm em 6 h",
+                   _window(rows, lambda r: rn(r) >= min(10, rmax)) or _window(rows, lambda r: rn(r) >= 2), "Chuva"))
+    st = [r for r in rows if r.get("storm")]
+    lv_st = max([min(L("Chuva 1h", rn(r)) + 0, 3) for r in st] + [L("Rajada", g(r)) for r in st] + [0])
+    lv = max(lv_st, off.get("Trovoada", 0))
+    if lv:
+        hz.append((lv, "Trovoada com chuva forte ou rajadas", _window(rows, lambda r: r.get("storm")), "Trovoada"))
+    temps = [r["temp"] for r in rows if r.get("temp") is not None]
+    if temps:
+        tmax, tmin = max(temps), min(temps)
+        lv = max(L("Tempo Quente", tmax), off.get("Tempo Quente", 0))
+        if lv:
+            hz.append((lv, f"Tempo quente · até {f(tmax)} °C", _window(rows, lambda r: (r.get("temp") or 0) >= 31), "Tempo Quente"))
+        lv = max(L("Tempo Frio", tmin), off.get("Tempo Frio", 0))
+        if lv:
+            hz.append((lv, f"Tempo frio · até {f(tmin)} °C",
+                       _window(rows, lambda r: r.get("temp") is not None and r["temp"] <= -1), "Tempo Frio"))
     if not hz:
-        return {"level": 0, "risk": "Sem risco meteorológico relevante", "period": None,
+        return {"level": 0, "risk": "Sem nível de aviso IPMA previsto no horário do evento", "period": None,
                 "actions": ["Realizar como previsto, com o plano de segurança habitual."]}
-    hz.sort(key=lambda z: (-z[0], -z[1]))
-    return {"level": hz[0][0], "risk": " · ".join(h[2] for h in hz[:2]),
-            "period": " · ".join(f"{h[3]}" for h in hz[:2] if h[3]) or None,
-            "actions": [h[4] for h in hz[:2]]}
+    hz.sort(key=lambda z: -z[0])
+    top = hz[0][0]
+    return {"level": top,
+            "risk": " · ".join(f"{h[1]} (nível {LEVEL_NAME[h[0]]} IPMA)" for h in hz[:2]),
+            "period": " · ".join(dict.fromkeys(h[2] for h in hz[:2] if h[2])) or "todo o horário do evento",
+            "actions": [ACTIONS[h[3]][min(h[0], 2)] for h in hz[:2]]}
 
 
 def verdict(rows, warn):
@@ -721,7 +746,9 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         c.setLineWidth(.4)
         c.line(M, y - hgt, W - M, y - hgt)
         y -= hgt
-    y = wrap(c, "Esta é a comunicação única do SMPC Óbidos para o evento. Qualquer alteração será enviada pelo mesmo canal. "
+    y = wrap(c, "Proposta segundo os limiares de aviso do IPMA (distrito de Leiria): sem nível = manter · amarelo = condicionar · "
+             "laranja ou vermelho = encerrar ou adiar. Esta é a comunicação única do SMPC Óbidos para o evento; qualquer "
+             "alteração será enviada pelo mesmo canal. "
              "Sempre: plano de emergência, responsável de segurança, ponto de encontro e saídas desimpedidas · 112.",
              M, y - 3.2 * mm, W - 2 * M, size=7, leading=3 * mm, bold=True, color="#333333")
     y -= 2 * mm

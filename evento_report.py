@@ -301,18 +301,18 @@ TEMP_SCALE = [(5, "#bcd5ef"), (12, "#dbe7f3"), (20, "#efeadf"), (26, "#ecdcc0"),
 
 
 def band_color(field, v):
-    """Cor da célula = nível de aviso IPMA que o valor atinge (limiares do distrito de Leiria):
-    amarelo / laranja / vermelho; abaixo do limiar amarelo, cinzento claro (sem aviso)."""
+    """Cor da célula = nível da grelha do SMPC para eventos (verde / amarelo / laranja / vermelho)."""
     if v is None:
         return "#ffffff"
-    lv = 0
-    if field == "rain":  # nível sobre o valor tal como é mostrado (arredondado), para a cor bater com o número
-        lv = params.level("Chuva 1h", round(v, 1))
+    if field == "rain":
+        lv = grid_level("rain", round(v, 1))
     elif field == "gust":
-        lv = params.level("Rajada", round(v))
+        lv = grid_level("gust", round(v))
     elif field == "temp":
-        lv = max(params.level("Tempo Quente", round(v)), params.level("Tempo Frio", round(v)))
-    return params.WARN_COLORS[lv] if lv else EMPTY
+        lv = max(grid_level("heat", round(v)), grid_level("cold", round(v)))
+    else:
+        return EMPTY
+    return GRID_COLOR[lv]
 
 
 def luminance(hexc):
@@ -457,7 +457,7 @@ def day_grid(c, x, y, W, day, i, rows, report, now_):
     bar("☂ Chuva", "rain", lambda r: band_color("rain", r.get("rain")), msg, rain_cells)
 
     # Rajadas: valor hora a hora; cor = intensidade; frase com a hora do pico e a janela
-    p = peak(rows, "gust", 40, "km/h")
+    p = peak(rows, "gust", 38, "km/h")
     peaks["gust"] = p
     if p:
         worst = max((r.get("gust_max") or 0) for r in rows if p["from"] <= r["h"] < p["to"])
@@ -465,7 +465,7 @@ def day_grid(c, x, y, W, day, i, rows, report, now_):
                + (f" · cenário gravoso {f(worst)} km/h" if worst > p["value"] + 4 else ""), 0, n, "below")
     else:
         hx, gx = hour_of_max(rows, "gust")
-        msg = (f"Rajadas fracas a moderadas: máx. {f(gx)} km/h às {hx}h" if hx is not None
+        msg = (f"Rajadas fracas: máx. {f(gx)} km/h às {hx}h" if hx is not None
                else "Rajadas sem dados", 0, n, "below")
     bar("≋ Rajadas", "gust", lambda r: band_color("gust", r.get("gust")), msg,
         two(lambda r: f(r.get("gust")), lambda r: None))
@@ -529,50 +529,81 @@ def peak_lines(day, i, rows, peaks):
 
 
 LEVEL_NAME = {1: "amarelo", 2: "laranja", 3: "vermelho"}
-# Proposta do SMPC: 0 manter · 1 condicionar · 2 suspender (sem público sob estruturas / interromper) · 3 encerrar
+# Grelha do SMPC para eventos ao ar livre (4 níveis): verde manter · amarelo condicionar · laranja e vermelho encerrar.
+# Vento: Beaufort + EN 14960 (insufláveis ≤ 38 km/h) + estruturas temporárias (~18 m/s) + avisos IPMA.
+# Chuva e trovoada: intensidade em 1 h, acumulado em 6 h e avisos IPMA. Calor e frio: avisos IPMA (Leiria).
 DECISION = {0: ("MANTER", GREEN, "#ffffff"), 1: ("CONDICIONAR", YELLOW, "#1f1f1f"),
-            2: ("SUSPENDER", ORANGE, "#1f1f1f"), 3: ("ENCERRAR", RED, "#ffffff")}
+            2: ("ENCERRAR", ORANGE, "#1f1f1f"), 3: ("ENCERRAR", RED, "#ffffff")}
+GRID_COLOR = {0: "#e3f1e5", 1: YELLOW, 2: ORANGE, 3: RED}
+GRID = {  # limites inferiores de amarelo, laranja e vermelho
+    "gust": (38, 61, 91),      # km/h
+    "rain": (2, 10, 21),       # mm em 1 h
+    "rain6": (10, 30, 41),     # mm em 6 h
+    "heat": (31, 36, 41),      # °C (máxima)
+}
+COLD = (3, -4, -7)              # °C (mínima): amarelo ≤ 3, laranja ≤ −4, vermelho ≤ −7 (< −6)
 
-# Grelha de vento para eventos (rajadas, no local ou previstas): limiares operacionais das estruturas temporárias
-# (EN 14960: insufláveis até 38 km/h) combinados com os avisos IPMA (amarelo ≥ 70 · laranja ≥ 91 km/h).
-WIND_GRID = [
-    (38, 0, None, None, None),
-    (50, 1, "Vento moderado · rajadas {g} km/h",
-     "toldos, faixas e objetos leves podem ser deslocados; insufláveis instáveis",
-     "Parar insufláveis (limite 38 km/h ou o do fabricante), recolher toldos e objetos leves."),
-    (70, 1, "Vento forte · rajadas {g} km/h",
-     "queda de ramos, tendas e estruturas ligeiras instáveis, objetos projetados",
-     "Fechar laterais, suspender atividades sob tendas e estruturas ligeiras, fechar o acesso às muralhas."),
-    (91, 2, "Vento muito forte · rajadas {g} km/h (nível amarelo IPMA)",
-     "queda de árvores e ramos, danos em tendas, palcos e coberturas",
-     "Suspender: nenhum público sob tendas, palcos ou estruturas temporárias; afastar o público de árvores."),
-    (999, 3, "Vento extremo · rajadas {g} km/h (nível laranja/vermelho IPMA)",
-     "danos em estruturas e coberturas, queda de árvores e postes, cortes de energia",
-     "Encerrar o evento ao ar livre e contactar o SMPC."),
-]
-ACTIONS = {
-    "Chuva": {1: "Garantir abrigo para o público, proteger quadros e cabos elétricos, sinalizar piso escorregadio.",
-              3: "Encerrar o evento ao ar livre; acessos e parques podem inundar. Contactar o SMPC."},
-    "Trovoada": {2: "Interromper ao primeiro trovão e abrigar o público em edifício; retomar 30 min depois do último.",
-                 3: "Encerrar: trovoada forte com granizo ou rajadas; não manter público ao ar livre."},
-    "Tempo Quente": {1: "Sombra e água para o público, posto de primeiros socorros, evitar esforço entre as 12h e as 17h.",
-                     3: "Encerrar ou mudar para o fim do dia / espaço climatizado; risco para crianças e idosos."},
-    "Tempo Frio": {1: "Espaço abrigado e aquecido, atenção a crianças e idosos, piso gelado de manhã.",
-                   3: "Encerrar ou passar para espaço aquecido; risco de gelo nos acessos."},
+
+def grid_level(field, v):
+    if v is None:
+        return 0
+    if field == "cold":
+        return 3 if v <= COLD[2] else 2 if v <= COLD[1] else 1 if v <= COLD[0] else 0
+    lo = GRID[field]
+    return 3 if v >= lo[2] else 2 if v >= lo[1] else 1 if v >= lo[0] else 0
+
+
+TEXT = {
+    "gust": {1: ("Vento · rajadas {v} km/h",
+                 "toldos, faixas e objetos leves deslocados; insufláveis e tendas ligeiras instáveis",
+                 "Parar insufláveis, recolher toldos e objetos leves, fechar laterais; a partir de 50 km/h fechar "
+                 "as muralhas e suspender atividades sob tendas ligeiras."),
+             2: ("Vento forte · rajadas {v} km/h",
+                 "queda de ramos e árvores, danos em tendas, palcos e coberturas, objetos projetados",
+                 "Encerrar o evento ao ar livre: ninguém sob tendas, palcos ou estruturas; afastar o público de árvores."),
+             3: ("Vento muito forte · rajadas {v} km/h",
+                 "danos em estruturas e coberturas, queda de árvores e postes, cortes de energia",
+                 "Encerrar e evacuar a zona das estruturas; não montar nem desmontar com vento; contactar o SMPC.")},
+    "rain": {1: ("Chuva · até {v} mm numa hora",
+                 "piso escorregadio, equipamento elétrico molhado, público procura abrigo",
+                 "Abrigo para o público, proteger quadros e cabos elétricos, tapetes antiderrapantes."),
+             2: ("Chuva forte · até {v} mm numa hora",
+                 "aguaceiro forte, lençóis de água, risco elétrico",
+                 "Encerrar as atividades ao ar livre enquanto durar, desligar equipamento exposto, abrigar o público."),
+             3: ("Chuva muito forte · até {v} mm numa hora",
+                 "inundação de pontos baixos e acessos",
+                 "Encerrar o evento e contactar o SMPC.")},
+    "rain6": {1: ("Chuva acumulada · {v} mm em 6 h",
+                  "água nas coberturas, terreno encharcado, estacas a ceder",
+                  "Esvaziar coberturas, verificar ancoragens e lastro, abrir drenagens."),
+              2: ("Chuva acumulada forte · {v} mm em 6 h",
+                  "acessos e estacionamentos alagados, ancoragens instáveis",
+                  "Encerrar o evento ao ar livre."),
+              3: ("Chuva acumulada muito forte · {v} mm em 6 h",
+                  "inundações, quedas de estruturas",
+                  "Encerrar e evacuar a zona das estruturas; contactar o SMPC.")},
+    "storm": {1: ("Trovoada prevista na região",
+                  "descargas elétricas possíveis, aguaceiros e rajadas súbitas",
+                  "Prontidão: ao primeiro trovão interromper e abrigar o público em edifício."),
+              2: ("Trovoada (aviso amarelo IPMA)",
+                  "descargas elétricas, aguaceiros fortes, rajadas súbitas, por vezes granizo",
+                  "Encerrar ao primeiro trovão e abrigar o público em edifício; retomar só 30 min depois do último."),
+              3: ("Trovoada forte (aviso laranja/vermelho IPMA)",
+                  "descargas elétricas frequentes, granizo, rajadas violentas, cortes de energia",
+                  "Encerrar o evento; não manter público ao ar livre.")},
+    "heat": {1: ("Calor · até {v} °C", "desidratação, insolação, sobretudo em crianças e idosos",
+                 "Sombra e água para o público, posto de primeiros socorros, evitar esforço entre as 12h e as 17h."),
+             2: ("Calor intenso · até {v} °C", "golpes de calor, agravamento de doenças crónicas",
+                 "Encerrar ou mudar para o fim do dia / espaço climatizado."),
+             3: ("Calor extremo · até {v} °C", "golpes de calor graves", "Encerrar o evento.")},
+    "cold": {1: ("Frio · até {v} °C", "desconforto e hipotermia em quem está parado, piso gelado de manhã",
+                 "Espaço abrigado e aquecido, atenção a crianças e idosos."),
+             2: ("Frio intenso · até {v} °C", "hipotermia, gelo nos acessos, quedas",
+                 "Encerrar ou passar para espaço aquecido."),
+             3: ("Frio extremo · até {v} °C", "hipotermia grave, gelo generalizado", "Encerrar o evento.")},
 }
-EFFECTS = {
-    "Chuva": {0: "piso molhado e escorregadio, desconforto do público",
-              1: "lençóis de água, piso escorregadio, equipamento elétrico molhado, menor afluência",
-              3: "inundação de acessos e estacionamentos, curto-circuitos, quedas e acidentes"},
-    "Trovoada": {2: "descargas elétricas, aguaceiros fortes e rajadas súbitas, por vezes granizo",
-                 3: "descargas elétricas frequentes, granizo, rajadas violentas, cortes de energia"},
-    "Tempo Quente": {0: "desconforto pelo calor ao sol",
-                     1: "desidratação, insolação e golpes de calor, sobretudo em crianças e idosos",
-                     3: "golpes de calor graves e agravamento de doenças crónicas"},
-    "Tempo Frio": {0: "desconforto pelo frio no fim do dia",
-                   1: "hipotermia, piso com gelo de manhã e ao fim do dia",
-                   3: "hipotermia grave, gelo nos acessos, quedas"},
-}
+EFFECTS = TEXT  # compatibilidade (guarda de módulos antigos)
+WIND_GRID = GRID["gust"]
 
 
 def _window(rows, test):
@@ -582,88 +613,103 @@ def _window(rows, test):
     return f"{min(hs)}h–{max(hs) + 1}h"
 
 
-def decision(rows, warn):
-    """Proposta única do SMPC para o evento.
-    Vento: grelha operacional para estruturas temporárias (38 / 50 / 70 km/h) + avisos IPMA (amarelo suspender,
-    laranja/vermelho encerrar). Trovoada: interromper (suspender). Chuva, calor e frio: avisos IPMA
-    (amarelo condicionar, laranja/vermelho encerrar). Conta o aviso em vigor e a previsão (valor mais provável)."""
-    L = params.level
+def antecedent_rain(report, day, h0):
+    """Chuva nas 48 h antes do início do evento (mediana dos modelos; para trás da janela do meteograma usa
+    o acumulado guardado em rain_before_24h)."""
+    t0 = datetime(day.year, day.month, day.day, h0, tzinfo=LISBON)
+    total = 0.0
+    for k in (2, 1, 0):
+        d = day - timedelta(days=k)
+        for r in hourly(report, d, 0, 23):
+            t = datetime(d.year, d.month, d.day, r["h"], tzinfo=LISBON)
+            if t0 - timedelta(hours=48) <= t < t0 and r.get("rain") is not None:
+                total += r["rain"]
+    mg = report.get("meteogram") or {}
+    try:
+        start = datetime.fromisoformat(mg["times"][0])
+        gap = (start - (t0 - timedelta(hours=48))).total_seconds() / 3600
+        if gap > 0 and mg.get("rain_before_24h") is not None:
+            total += mg["rain_before_24h"] * min(1, gap / 24)
+    except (KeyError, IndexError, ValueError):
+        pass
+    return total
+
+
+def decision(rows, warn, antecedent=None):
+    """Proposta única do SMPC para o evento segundo a grelha de 4 níveis (verde manter, amarelo condicionar,
+    laranja e vermelho encerrar). Conta a previsão (valor mais provável), o cenário gravoso da chuva e os avisos
+    IPMA em vigor (vento e trovoada: amarelo → laranja; laranja/vermelho → vermelho)."""
     off = {}
     for w in warn:
         if w["marine"]:
             continue
         ph = (w["phen"] or "").lower()
-        key = ("Rajada" if "vento" in ph else "Chuva" if ("precip" in ph or "chuva" in ph) else
-               "Trovoada" if "trovoada" in ph else "Tempo Quente" if "quente" in ph else
-               "Tempo Frio" if "frio" in ph else None)
+        key = ("gust" if "vento" in ph else "rain" if ("precip" in ph or "chuva" in ph) else
+               "storm" if "trovoada" in ph else "heat" if "quente" in ph else "cold" if "frio" in ph else None)
         if key:
             off[key] = max(off.get(key, 0), w["level"])
-    up = lambda lv: 0 if not lv else (1 if lv == 1 else 3)  # nível IPMA → proposta (chuva, calor, frio)
-    hz = []  # (proposta, risco, período, efeito, ação)
     g = lambda r: round(r.get("gust") or 0)  # valores como são mostrados
     rn = lambda r: round(r.get("rain") or 0, 1)
+    hz = []  # (nível, chave, valor, período)
 
-    # Vento
     gmax = max([g(r) for r in rows] + [0])
-    gi0 = next(i for i, row in enumerate(WIND_GRID) if gmax < row[0])
-    gi = max(gi0, {0: 0, 1: 3, 2: 4, 3: 4}[off.get("Rajada", 0)])
-    if gi:
-        lo = WIND_GRID[gi - 1][0] if gi == gi0 else 50  # subido por aviso: período das rajadas fortes (≥ 50)
-        _, prop, risk, eff, act = WIND_GRID[gi]
-        hz.append((prop, risk.format(g=f"até {f(gmax)}"),
-                   _window(rows, lambda r: g(r) >= min(lo, gmax)) or "todo o horário do evento", eff, act))
-
-    # Trovoada
-    st = [r for r in rows if r.get("storm")]
-    if st or off.get("Trovoada"):
-        lv = 3 if off.get("Trovoada", 0) >= 2 else 2
-        hz.append((lv, "Trovoada possível" + (f" (aviso {LEVEL_NAME[off['Trovoada']]} IPMA)" if off.get("Trovoada") else ""),
-                   _window(rows, lambda r: r.get("storm")) or "todo o horário do evento",
-                   EFFECTS["Trovoada"][lv], ACTIONS["Trovoada"][lv]))
-
-    # Chuva
-    rmax = max([rn(r) for r in rows] + [0])
-    r6 = max([sum(rn(x) for x in rows[i:i + 6]) for i in range(len(rows))] + [0])
-    lv = max(L("Chuva 1h", rmax), L("Chuva 6h", r6), off.get("Chuva", 0))
+    lv = max(grid_level("gust", gmax), {0: 0, 1: 2, 2: 3, 3: 3}[off.get("gust", 0)])
     if lv:
-        hz.append((up(lv), f"Chuva forte · até {f(rmax)} mm numa hora, {f(r6)} mm em 6 h (nível {LEVEL_NAME[lv]} IPMA)",
-                   _window(rows, lambda r: rn(r) >= min(10, rmax)) or _window(rows, lambda r: rn(r) >= 2)
-                   or "todo o horário do evento", EFFECTS["Chuva"][up(lv)], ACTIONS["Chuva"][up(lv)]))
+        lo = GRID["gust"][lv - 1] if grid_level("gust", gmax) == lv else GRID["gust"][0]
+        hz.append((lv, "gust", f"até {f(gmax)}", _window(rows, lambda r: g(r) >= min(lo, gmax))))
 
-    # Calor e frio
+    rmax = max([rn(r) for r in rows] + [0])
+    lv = max(grid_level("rain", rmax), {0: 0, 1: 2, 2: 3, 3: 3}[off.get("rain", 0)])
+    worst = [r for r in rows if (r.get("rain_max") or 0) >= GRID["rain"][1] and (r.get("rain_prob") or 0) >= 0.3]
+    if worst and lv < 1:  # cenário gravoso chega ao laranja com probabilidade ≥ 30 %: pelo menos amarelo
+        lv = 1
+    if lv:
+        lo = GRID["rain"][lv - 1] if grid_level("rain", rmax) == lv else GRID["rain"][0]
+        hz.append((lv, "rain", f(rmax, 1), _window(rows, lambda r: rn(r) >= min(lo, rmax) and rn(r) > 0)
+                   or _window(worst, lambda r: True)))
+
+    sums = [(i, sum(rn(x) for x in rows[i:i + 6])) for i in range(len(rows))]
+    i6, r6 = max(sums, key=lambda z: z[1]) if sums else (0, 0)
+    lv = grid_level("rain6", r6)
+    wet = antecedent is not None and antecedent >= 30
+    if lv and wet:
+        lv = min(3, lv + 1)  # terreno encharcado: sobe um nível
+    if lv:
+        hz.append((lv, "rain6", f(r6), f"{rows[i6]['h']}h–{rows[min(i6 + 5, len(rows) - 1)]['h'] + 1}h"))
+
+    st = [r for r in rows if r.get("storm")]
+    lv = max(1 if st else 0, {0: 0, 1: 2, 2: 3, 3: 3}[off.get("storm", 0)])
+    if lv:
+        hz.append((lv, "storm", None, _window(rows, lambda r: r.get("storm")) or "todo o horário do evento"))
+
     temps = [r["temp"] for r in rows if r.get("temp") is not None]
     if temps:
-        tmax, tmin = max(temps), min(temps)
-        lv = max(L("Tempo Quente", round(tmax)), off.get("Tempo Quente", 0))
+        tmax, tmin = round(max(temps)), round(min(temps))
+        lv = max(grid_level("heat", tmax), off.get("heat", 0))
         if lv:
-            hz.append((up(lv), f"Tempo quente · até {f(tmax)} °C (nível {LEVEL_NAME[lv]} IPMA)",
-                       _window(rows, lambda r: (r.get("temp") or 0) >= 31) or "todo o horário do evento",
-                       EFFECTS["Tempo Quente"][up(lv)], ACTIONS["Tempo Quente"][up(lv)]))
-        lv = max(L("Tempo Frio", round(tmin)), off.get("Tempo Frio", 0))
+            hz.append((lv, "heat", f(tmax), _window(rows, lambda r: (r.get("temp") or 0) >= GRID["heat"][0])))
+        lv = max(grid_level("cold", tmin), off.get("cold", 0))
         if lv:
-            hz.append((up(lv), f"Tempo frio · até {f(tmin)} °C (nível {LEVEL_NAME[lv]} IPMA)",
-                       _window(rows, lambda r: r.get("temp") is not None and r["temp"] <= -1) or "todo o horário do evento",
-                       EFFECTS["Tempo Frio"][up(lv)], ACTIONS["Tempo Frio"][up(lv)]))
+            hz.append((lv, "cold", f(tmin), _window(rows, lambda r: r.get("temp") is not None and r["temp"] <= COLD[0])))
 
-    # Efeitos abaixo de qualquer limiar, para não surpreender a organização
-    soft = []
-    if not any(h[1].startswith("Chuva") for h in hz) and rmax >= 1:
-        soft.append(EFFECTS["Chuva"][0])
-    if temps and not any(h[1].startswith("Tempo quente") for h in hz) and max(temps) >= 27:
-        soft.append(EFFECTS["Tempo Quente"][0])
-    if temps and not any(h[1].startswith("Tempo frio") for h in hz) and min(temps) <= 5:
-        soft.append(EFFECTS["Tempo Frio"][0])
     if not hz:
-        return {"level": 0, "risk": "Sem risco meteorológico relevante para o evento (rajadas abaixo de 38 km/h, sem aviso IPMA)",
-                "period": None,
-                "effects": "; ".join(soft[:2]).capitalize() + "." if soft else "Sem efeitos relevantes esperados.",
+        return {"level": 0, "risk": "Sem risco meteorológico relevante para o evento",
+                "period": None, "effects": "Sem efeitos relevantes esperados.",
                 "actions": ["Realizar como previsto, vigiando as estruturas, com o plano de segurança habitual."]}
     hz.sort(key=lambda z: -z[0])
-    return {"level": hz[0][0],
-            "risk": " · ".join(h[1] for h in hz[:2]),
-            "period": " · ".join(dict.fromkeys(h[2] for h in hz[:2])),
-            "effects": ("; ".join([h[3] for h in hz[:2]] + soft[:max(0, 2 - len(hz))]).capitalize() + "."),
-            "actions": [h[4] for h in hz[:2]]}
+    top = hz[:2]
+    risks = []
+    for lv, k, v, _ in top:
+        t = TEXT[k][lv][0].format(v=v)
+        if off.get(k) and k != "storm":
+            t += f" (aviso {LEVEL_NAME[off[k]]} IPMA)"
+        if k == "rain6" and wet:
+            t += f" (terreno já com {f(antecedent)} mm nas 48 h antes)"
+        risks.append(t)
+    return {"level": hz[0][0], "risk": " · ".join(risks),
+            "period": " · ".join(dict.fromkeys(p_ for *_, p_ in top if p_)) or "todo o horário do evento",
+            "effects": "; ".join(TEXT[k][lv][1] for lv, k, *_ in top).capitalize() + ".",
+            "actions": [TEXT[k][lv][2] for lv, k, *_ in top]}
 
 
 def verdict(rows, warn):
@@ -771,7 +817,7 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
     dw, bw = 30 * mm, 33 * mm
     for k, (d, rows) in enumerate(zip(days, all_rows)):
         live = [r for r in rows if not (d == now_l.date() and r["h"] < now_l.hour)] or rows
-        dec = decision(live, warnings_for(report, d))
+        dec = decision(live, warnings_for(report, d), antecedent_rain(report, d, live[0]["h"] if live else h0))
         word, col, tc = DECISION[dec["level"]]
         lines = [("Risco: ", dec["risk"]), ("Período crítico: ", dec["period"] or "—"),
                  ("Possíveis efeitos: ", dec["effects"]), ("O que fazer: ", " ".join(dec["actions"]))]
@@ -809,11 +855,9 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         c.setLineWidth(.4)
         c.line(M, y - hgt, W - M, y - hgt)
         y -= hgt
-    y = wrap(c, "Rajadas: < 38 km/h manter · 38–69 condicionar · ≥ 70 (aviso amarelo IPMA) suspender · aviso laranja/vermelho "
-             "encerrar. Trovoada: interromper ao primeiro trovão. Chuva, calor e frio: aviso amarelo IPMA condicionar, laranja/"
-             "vermelho encerrar. Se o fabricante indicar limite mais baixo, vale o do fabricante; medir o vento no local com "
-             "anemómetro. Esta é a comunicação única do SMPC Óbidos para o evento; alterações seguem pelo mesmo canal. "
-             "Sempre: plano de emergência, responsável de segurança, ponto de encontro e saídas desimpedidas · 112.",
+    y = wrap(c, "Grelha SMPC: verde manter · amarelo condicionar · laranja e vermelho encerrar (rajadas 38/61/91 km/h · chuva "
+             "2/10/21 mm em 1 h e 10/30/41 mm em 6 h · trovoada). Vale o limite do fabricante se for mais baixo; medir o vento no "
+             "local. Comunicação única do SMPC; alterações pelo mesmo canal. Emergência 112.",
              M, y - 3.2 * mm, W - 2 * M, size=7, leading=3 * mm, bold=True, color="#333333")
     y -= 2 * mm
     text(c, M, y, "Detalhe hora a hora (para consulta)", 9, True, NAVY)
@@ -824,8 +868,7 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         y, peaks, warn = day_grid(c, M, y, W - 2 * M, d, k, rows, report, now)
         y -= 1.4 * mm
 
-    y = wrap(c, "Cor = nível de aviso IPMA (rajada 70/91/130 km/h · chuva 10/21/40 mm/h · temp. 31/36/40 °C ou −1/−4/−6 °C). "
-             "Chuva: mm/h e probabilidade. Vento: seta para onde sopra. ⚡ trovoada. Esbatido = horas passadas.", M, y, W - 2 * M, size=6.4, leading=2.7 * mm, color="#555555")
+    y = wrap(c, "Cores da grelha SMPC. Chuva: mm/h e probabilidade. Vento: seta para onde sopra. ⚡ trovoada. Esbatido = horas passadas.", M, y, W - 2 * M, size=6.4, leading=2.7 * mm, color="#555555")
     y -= 1.6 * mm
 
     # Antevisão 7 dias
@@ -837,18 +880,20 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         ch = 11 * mm
         for k, d in enumerate(week):
             bx = M + k * cw
-            lv = max(params.level("Rajada", (d.get("gust") or (None, None))[1]),
-                     params.level("Chuva 1h", (d.get("rain1") or (None, None))[1]), 0)
+            lv = max(grid_level("gust", round((d.get("gust") or (None, 0))[1] or 0)),
+                     grid_level("rain", round((d.get("rain1") or (None, 0))[1] or 0, 1)), 0)
             off = 0
             for w in official_warnings(report)[0]:
                 try:
                     ws, we = _t(w["start"]).astimezone(LISBON).date(), _t(w["end"]).astimezone(LISBON).date()
                 except (KeyError, TypeError, ValueError):
                     continue
-                if ws <= d["date"] <= we and "agita" not in (w.get("phenomenon") or "").lower():
-                    off = max(off, {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}.get(w.get("level"), 0))
+                ph = (w.get("phenomenon") or "").lower()
+                if ws <= d["date"] <= we and "agita" not in ph:
+                    il = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}.get(w.get("level"), 0)
+                    off = max(off, il if ("quente" in ph or "frio" in ph) else {0: 0, 1: 2, 2: 3, 3: 3}[il])
             lv = max(lv, off)
-            fill = params.WARN_COLORS.get(lv, "#e8f5ec")
+            fill = {0: "#e8f5ec", 1: YELLOW, 2: ORANGE, 3: RED}[lv]
             tc_ = on(fill)
             c.setFillColor(colors.HexColor(fill))
             c.rect(bx + 0.4 * mm, y - ch, cw - 0.8 * mm, ch, stroke=0, fill=1)

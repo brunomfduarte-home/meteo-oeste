@@ -36,8 +36,14 @@ def build(loaded, sources, now, n_expected):
            "ensemble": {}, "probability": {},
            "limits": {k: list(m["thr"]) for k, m in params.METRICS.items() if m.get("thr")}}
     pools = {}
+    before = []  # chuva nas 24 h antes do início da janela (para a chuva antecedente de 48 h nos eventos)
     for name, data in loaded.items():
         ensemble = sources[name][2]
+        pr = [m for m in (data.get("precipitation") or {}).values() if m]
+        if pr and not ensemble:
+            vals = [pr[0].get(start - k * H) for k in range(1, 25)]
+            if sum(v is not None for v in vals) >= 20:
+                before.append(sum(v or 0 for v in vals))
         feels = [m for m in (data.get("apparent_temperature") or {}).values() if m]
         if feels and not ensemble:  # sensação térmica (Open-Meteo, Steadman: vento, humidade e radiação)
             vals = [feels[0].get(t) for t in times]
@@ -91,4 +97,6 @@ def build(loaded, sources, now, n_expected):
             band["max"].append(r1(max(vals)) if ok else None)
             band["min"].append(r1(min(vals)) if ok else None)
         out["ensemble"][key] = band
+    if before:
+        out["rain_before_24h"] = round(statistics.median(before), 1)
     return out

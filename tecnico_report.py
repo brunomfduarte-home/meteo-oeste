@@ -147,7 +147,8 @@ class Page:
         for ri, row in enumerate(rows):
             bold_row = head and ri == 0
             cells = [simpleSplit(str(v), "DVB" if bold_row or ci == 0 else "DV", size, widths[ci] - 2 * pad)
-                     if bold_row or ci == 0 else rich_lines(c, str(v), size, widths[ci] - 2 * pad, ci in bold_cols)
+                     if bold_row or ci == 0 else rich_lines(c, str(v), size, widths[ci] - 2 * pad,
+                                                             ci in bold_cols or len((fills or {}).get((ri, ci), ())) > 2)
                      for ci, v in enumerate(row)]
             prepared.append((bold_row, cells, max(len(x) for x in cells) * lead + 2 * pad - 0.4 * mm))
         total = sum(h for *_, h in prepared) + 2 * mm
@@ -158,7 +159,7 @@ class Page:
                 self.need(h + 20 * mm)
             x = M
             for ci, (lines, w) in enumerate(zip(cells, widths)):
-                bg, fg = ("#0d2c54", "#ffffff") if bold_row else (fills or {}).get((ri, ci), ("#ffffff" if ci else "#f1f4f8", "#1f1f1f"))
+                bg, fg = ("#0d2c54", "#ffffff") if bold_row else (fills or {}).get((ri, ci), ("#ffffff" if ci else "#f1f4f8", "#1f1f1f"))[:2]
                 c.setFillColor(colors.HexColor(bg))
                 c.setStrokeColor(colors.HexColor("#cfd6e0"))
                 c.setLineWidth(.35)
@@ -487,8 +488,7 @@ def build_pdf(report, now=None):
     p.section("2. Cenário mais provável e pior cenário · próximas 72 h")
     show = [i for i in items if i["metric"] in ("Rajada", "Vento médio", "Chuva 1h", "Chuva 6h", "Trovoada",
                                                  "Tempo Quente", "Tempo Frio", "Agitação Marítima", "Nevoeiro")]
-    rows = [["Parâmetro", "Nível previsto", "Probabilidade de aviso", "Mais provável",
-             "Pior cenário", "Concordância", "Início"]]
+    rows = [["Parâmetro", "Nível previsto", "Probabilidade de aviso", "Mais provável", "Pior cenário"]]
     fills = {}
     for i in show:
         pr = i.get("probability") or {}
@@ -516,14 +516,12 @@ def build_pdf(report, now=None):
             LV_NAME[i.get("level", 0)], prob,
             f"{n(lk.get('value'), nd, unit)}" + (f" · {when(lk.get('t'))}" if lk.get("t") else ""),
             f"{n(wr.get('value'), nd, unit)}" + (f" · {when(wr.get('t'))}" if wr.get("t") else "")
-            + (f" ({wr['source'].split(' (')[0]})" if wr.get("source") else ""),
-            ag.get("grade", "—") if isinstance(ag, dict) else str(ag),
-            i.get("onset") or "—"])
+            + (f" ({wr['source'].split(' (')[0]})" if wr.get("source") else "")])
         lv = i.get("level", 0)
         fills[(len(rows) - 1, 1)] = (LV_FILL[lv], LV_TEXT[lv])
         if plv:
             fills[(len(rows) - 1, 2)] = (LV_FILL[plv], LV_TEXT[plv])
-    p.table([27 * mm, 18 * mm, 24 * mm, 36 * mm, 42 * mm, 21 * mm, W - 2 * M - 168 * mm], rows, fills=fills)
+    p.table([30 * mm, 20 * mm, 38 * mm, 44 * mm, W - 2 * M - 132 * mm], rows, fills=fills)
     p.para("Mais provável = mediana dos modelos e ensembles; pior cenário = o mais gravoso entre os modelos determinísticos "
            "e o percentil 90 dos ensembles. Probabilidade de aviso = percentagem dos 82 membros dos ensembles (ECMWF ENS e "
            "NOAA GEFS) que atinge o nível de aviso IPMA indicado (o mais alto com probabilidade), na cor desse aviso. Agitação "
@@ -581,12 +579,24 @@ def build_pdf(report, now=None):
     p.section("4. O que diz cada modelo · máximo nas próximas 72 h")
     models = ["ECMWF", "GFS", "ICON", "Météo-France"]
     rows = [["Parâmetro"] + models + ["Ensembles P50", "Ensembles P90", "Concordância"]]
+    fills4 = {}
+    import statistics
     for i in items:
         if i["metric"] not in ("Rajada", "Vento médio", "Chuva 1h", "Chuva 6h", "Tempo Quente", "Tempo Frio"):
             continue
         nd = 1 if "Chuva" in i["metric"] else 0
         det = i.get("deterministic") or {}
-        vals = [n((det.get(m_) or {}).get("value") if isinstance(det.get(m_), dict) else det.get(m_), nd) for m_ in models]
+        raw = [(det.get(m_) or {}).get("value") if isinstance(det.get(m_), dict) else det.get(m_) for m_ in models]
+        vals = [n(v, nd) for v in raw]
+        nums = [v for v in raw if v is not None]
+        if len(nums) >= 2:
+            med = statistics.median(nums)
+            tol = max(abs(med) * 0.10, 0.5 if nd else 1)  # mais de 10 % da mediana dos modelos
+            for k, v in enumerate(raw):
+                if v is not None and abs(v - med) > tol:
+                    up = v > med
+                    fills4[(len(rows), k + 1)] = ("#fde2dc" if up else "#dfeafa", "#b3261e" if up else "#1f5fa8", True)
+                    vals[k] = ("↑ " if up else "↓ ") + vals[k]
         ag = i.get("agreement") or {}
         rows.append([{"Rajada": "Rajada máx. (km/h)", "Vento médio": "Vento médio (km/h)", "Chuva 1h": "Chuva 1 h (mm)",
                       "Chuva 6h": "Chuva 6 h (mm)", "Tempo Quente": "Temp. máxima (°C)",
@@ -594,7 +604,9 @@ def build_pdf(report, now=None):
                     + [n((i.get("likely") or {}).get("value"), nd),
                        n((i.get("worst") or {}).get("value"), nd) if "percentil" in ((i.get("worst") or {}).get("source") or "") else "—",
                        ag.get("grade", "—") if isinstance(ag, dict) else str(ag)])
-    p.table([34 * mm, 19 * mm, 19 * mm, 19 * mm, 22 * mm, 23 * mm, 23 * mm, W - 2 * M - 159 * mm], rows)
+    p.table([34 * mm, 19 * mm, 19 * mm, 19 * mm, 22 * mm, 23 * mm, 23 * mm, W - 2 * M - 159 * mm], rows, fills=fills4)
+    p.para("↑ / ↓ = modelo mais de 10 % acima / abaixo da mediana dos quatro modelos (fora da concordância).",
+           6.6, 2.9 * mm, color="#555555", hl=False)
 
 
     # 5. Gráfico 72 h

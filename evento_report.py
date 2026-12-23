@@ -343,6 +343,65 @@ def strip_label(c, x0, x1, y, h, msg, fill, muted=False):
     c.drawCentredString(cx, y + h / 2 - 1 * mm, msg)
 
 
+def fade(col, k=0.6):
+    """Mistura a cor com branco (horas já decorridas)."""
+    h = col.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return "#%02x%02x%02x" % tuple(round(v + (255 - v) * k) for v in (r, g, b))
+
+
+def day_line(report, day, rows, k, now_):
+    """Um dia em poucas palavras para leigos: chuva, vento, temperatura e sensação, com picos e probabilidade."""
+    from linguagem import chuva as w_rain, vento as w_wind, _n
+    live = [r for r in rows if r.get("gust") is not None]
+    if not live:
+        return "sem dados"
+    out = []
+    total = sum(r.get("rain") or 0 for r in live)
+    prob = max([r.get("rain_prob") or 0 for r in live] + [0])
+    p_r = peak(live, "rain", 0.1, "mm/h", 1, ratio=0.6)
+    if total < 0.5:
+        out.append("seco" + (f" (prob. chuva {round(prob * 100)}%)" if prob >= 0.1 else ""))
+    else:
+        out.append(f"{w_rain(total)} {_n(total)} mm" + (f", mais forte {p_r['from']}h–{p_r['to']}h" if p_r else "")
+                   + f" (prob. {round(prob * 100)}%)")
+    p_g = peak(live, "gust", 0.05, "km/h")
+    if p_g:
+        g = p_g["value"]
+        out.append(f"{w_wind(g)}, rajadas até {_n(g)} km/h " + (f"às {p_g['at']}h" if g < 38 else f"{p_g['from']}h–{p_g['to']}h"))
+    t = [r["temp"] for r in live if r.get("temp") is not None]
+    fe = [r["feels"] for r in live if r.get("feels") is not None]
+    if t:
+        out.append(f"{_n(min(t))}–{_n(max(t))} °C" + (f" (sensação {_n(min(fe))}–{_n(max(fe))} °C)" if fe else ""))
+    if any(r.get("storm") for r in live):
+        out.append("possível trovoada")
+    return " · ".join(out)
+
+
+def day_summary(c, x, y, W, day, k, rows, report, now_):
+    """Linha do dia + faixa horária colorida (grelha SMPC)."""
+    now_l = now_.astimezone(LISBON)
+    lab = label(day, k)
+    line = day_line(report, day, rows, k, now_)
+    lw = 34 * mm
+    text(c, x, y - 3.4 * mm, lab, 9.4, True, NAVY)
+    yy = wrap(c, line, x + lw, y - 3.4 * mm, W - lw, size=9, leading=4 * mm, color="#1f1f1f")
+    yy += 2 * mm
+    n_ = max(len(rows), 1)
+    cw = (W - lw) / n_
+    for j, r in enumerate(rows):
+        lv = max(grid_level("gust", round(r.get("gust") or 0)), grid_level("rain", round(r.get("rain") or 0, 1)))
+        col = GRID_COLOR[lv]
+        past = day == now_l.date() and r["h"] < now_l.hour
+        if past:
+            col = fade(col)
+        c.setFillColor(colors.HexColor(col))
+        c.rect(x + lw + j * cw + 0.2 * mm, yy - 5 * mm, cw - 0.4 * mm, 5 * mm, stroke=0, fill=1)
+        text(c, x + lw + (j + 0.5) * cw, yy - 3.5 * mm, f"{r['h']}h", 6.8, True,
+             "#ffffff" if lv == 3 else "#1f1f1f", "center")
+    return yy - 5 * mm - 4 * mm
+
+
 def day_grid(c, x, y, W, day, i, rows, report, now_):
     """Um dia em faixas horizontais (10h–21h): cor = intensidade; valor escrito só no pico."""
     warn = warnings_for(report, day)
@@ -893,16 +952,13 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
     y = wrap(c, rule,
              M, y - 3.2 * mm, W - 2 * M, size=7, leading=3 * mm, bold=True, color="#333333")
     y -= 2 * mm
-    text(c, M, y, "Detalhe hora a hora (para consulta)", 9, True, NAVY)
-    y -= 2 * mm
-
-    # Grelhas hora a hora + picos
+    text(c, M, y, f"O tempo em resumo · {h0}h–{h1}h", 10, True, NAVY)
+    y -= 2.5 * mm
     for k, (d, rows) in enumerate(zip(days, all_rows)):
-        y, peaks, warn = day_grid(c, M, y, W - 2 * M, d, k, rows, report, now)
-        y -= 1.4 * mm
-
-    y = wrap(c, ("Cores da grelha SMPC." if MODE["name"] == "smpc" else "Cores = níveis de aviso IPMA.") + " Chuva: mm/h e probabilidade. Vento: seta para onde sopra. ⚡ trovoada. Esbatido = horas passadas.", M, y, W - 2 * M, size=6.4, leading=2.7 * mm, color="#555555")
-    y -= 1.6 * mm
+        y = day_summary(c, M, y, W - 2 * M, d, k, rows, report, now)
+    y = wrap(c, "Faixa: cor de cada hora segundo a grelha do SMPC (pior entre rajadas e chuva); esbatido = horas passadas.",
+             M, y - 0.5 * mm, W - 2 * M, size=6.4, leading=2.7 * mm, color="#555555")
+    y -= 2.5 * mm
 
     # Antevisão 7 dias
     week = daily(report, now, 7)

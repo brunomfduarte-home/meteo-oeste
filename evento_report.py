@@ -989,23 +989,18 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         if k not in seen:
             seen.add(k)
             uniq.append(w)
-    bh = 4.6 * mm
-    text(c, M, y - 3.3 * mm, "Avisos IPMA:", 8, True, NAVY)
-    xx = M + c.stringWidth("Avisos IPMA:", "DVB", 8) + 2.5 * mm
+    from realce import warning_card
     stale_w = official_warnings(report)[1]
-    if not uniq:
-        text(c, xx, y - 3.3 * mm, "sem avisos meteorológicos em terra para estes dias", 8, False, "#1e8e3e")
-    for w in uniq[:4]:
-        col = params.WARN_COLORS[w["level"]]
-        s = f"{params.LEVELS[w['level']]} · {w['phen']} · {w['when']}"
-        tw = c.stringWidth(s, "DVB", 7.2) + 4 * mm
-        if xx + tw > W - M:
-            break
-        c.setFillColor(colors.HexColor(col))
-        c.roundRect(xx, y - bh, tw, bh - 0.6, 1.2 * mm, stroke=0, fill=1)
-        text(c, xx + 2 * mm, y - 3.3 * mm, s, 7.2, True, "#1f1f1f" if col in (YELLOW, ORANGE) else "#ffffff")
-        xx += tw + 2 * mm
-    y -= bh + 1.2 * mm
+    land = [w for w in official_warnings(report)[0] if "agita" not in (w.get("phenomenon") or "").lower()
+            and _t(w["end"]) > now and _t(w["start"]) < datetime(days[-1].year, days[-1].month, days[-1].day, tzinfo=LISBON) + timedelta(days=1)]
+    if not land:
+        text(c, M, y - 3.3 * mm, "Avisos IPMA:", 8, True, NAVY)
+        text(c, M + c.stringWidth("Avisos IPMA:", "DVB", 8) + 2.5 * mm, y - 3.3 * mm,
+             "sem avisos meteorológicos em terra para estes dias", 8, False, "#1e8e3e")
+        y -= 5.8 * mm
+    rank = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
+    for w in sorted(land, key=lambda w: (-rank.get(w["level"], 0), w["start"]))[:2]:
+        y = warning_card(c, M, y, W - 2 * M, w, LISBON, desc_lines=1, size=7.2)
     if stale_w:
         text(c, M, y - 3 * mm, "IPMA indisponível nesta análise: avisos acima são os últimos conhecidos — "
              "confirme em ipma.pt antes de decidir.", 7.2, True, "#b03a2e")

@@ -379,14 +379,10 @@ def build_pdf(report, now=None):
     if not warns:
         p.para("Sem avisos IPMA para o distrito de Leiria.")
     rank = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
+    from realce import warning_card
     for w in sorted(warns, key=lambda w: (-rank.get(w["level"], 0), w["start"]))[:4]:
-        k = rank.get(w["level"], 1)
-        desc = (w.get("description") or "").split(".")[0].strip()
-        nums = re.findall(r"\d+(?:,\d+)?\s?(?:a\s\d+(?:,\d+)?\s?)?(?:km/h|metros|mm|°C|ºC)", desc)
-        c.setFillColor(colors.HexColor(LEVEL_COLOR[k]))
-        c.circle(M + 1.6 * mm, p.y + 1 * mm, 1.5 * mm, stroke=0, fill=1)
-        p.para(f"{w['level']} · {w['phenomenon']} · {when(w['start'])}–{when(w['end'])}"
-               + (f" · {', '.join(nums[:2]).replace('metros', 'm')}" if nums else ""), x=M + 5 * mm)
+        p.need(16 * mm)
+        p.y = warning_card(c, M, p.y + 3 * mm, W - 2 * M, w, LISBON, desc_lines=3) - 2 * mm
     if stale:
         p.para("IPMA indisponível nesta análise: últimos avisos conhecidos. Confirmar em ipma.pt.", color="#b03a2e")
     watch = report.get("watch") or {}
@@ -493,9 +489,9 @@ def build_pdf(report, now=None):
 
 
     # 5. Gráfico 72 h
-    p.section("5. Evolução nas próximas 72 h · mais provável (verde) e pior cenário (vermelho)")
+    p.section("5. Evolução · observado nas últimas 24 h (azul) e previsão a 72 h (verde e vermelho)")
     try:
-        img = ImageReader(_chart(report, now))
+        img = ImageReader(_chart(report, now, obs=True))
         iw, ih = img.getSize()
         w = W - 2 * M
         h = w * ih / iw

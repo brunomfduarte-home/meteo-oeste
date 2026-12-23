@@ -131,7 +131,7 @@ def dia_simples(d, report=None, now=None, k=0):
     return " · ".join(out)
 
 
-def resumo(report, days, warnings, now):
+def resumo(report, days, warnings, now, com_avisos=True):
     """Em resumo, para o executivo: título, frases dos dias, o que pode acontecer, o que propomos."""
     risk = report.get("risk") or {}
     items = [i for i in risk.get("items", []) if "error" not in i and i.get("level")]
@@ -166,12 +166,14 @@ def resumo(report, days, warnings, now):
             pode.append(f"{NOMES.get(i['metric'], i['metric']).capitalize()}: {e}. "
                         f"O mais provável é {_n(lk.get('value'))} {i.get('unit', '')}; no pior cenário "
                         f"{_n(w.get('value'))} {i.get('unit', '')}.")
-    for w in av_terra[:2]:
+    for w in (av_terra[:2] if com_avisos else []):
         pode.append(f"Aviso {w['level'].lower()} do IPMA ({w['phenomenon'].lower()}) {janela(w)}.")
     rank = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
-    for w in sorted(av_mar, key=lambda w: -rank.get(w["level"], 0))[:1]:
+    for w in (sorted(av_mar, key=lambda w: -rank.get(w["level"], 0))[:1] if com_avisos else []):
         pode.append(f"Aviso {w['level'].lower()} de agitação marítima na costa {janela(w)}: "
                     f"{EFEITOS['Agitação Marítima'][1]}.")
+    if not pode and (av_terra or av_mar):
+        pode.append("Ver os avisos do IPMA abaixo.")
     if not pode:
         pode.append("Nada de relevante: o tempo previsto não deve causar problemas no concelho.")
 

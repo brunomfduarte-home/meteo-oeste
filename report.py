@@ -62,11 +62,12 @@ def _lv(metric, v):
     return params.level(metric, v) if v is not None else 0
 
 
-def _chart(report, now):
+def _chart(report, now, obs=False):
     """Gráfico de 72 h: vento médio (com direção), rajada, chuva (1 h) e temperatura. Verde = mais provável, vermelho = mais gravoso."""
     mg = report["meteogram"]
     times = [_t(x) for x in mg["times"]]
-    keep = [i for i, t in enumerate(times) if now - timedelta(hours=1) <= t <= now + timedelta(hours=72)]
+    back = timedelta(hours=24 if obs else 1)
+    keep = [i for i, t in enumerate(times) if now - back <= t <= now + timedelta(hours=72)]
     x = [times[i].astimezone(LISBON).replace(tzinfo=None) for i in keep]
     ens, det = mg.get("ensemble") or {}, mg.get("deterministic") or {}
 
@@ -118,6 +119,22 @@ def _chart(report, now):
                 if arr:
                     ax.text(x[j], top * 1.17 + 1, arr, ha="center", va="center", fontsize=7.5, color=NAVY,
                             fontweight="bold")
+    if obs:  # observado (nowcast): estação IPMA mais próxima, últimas 24 h, a azul
+        hist = (report.get("observed") or {}).get("history") or {}
+        rows_o = [r for r in hist.get("rows") or [] if now - back <= _t(r["t"]) <= now]
+        xo = [_t(r["t"]).astimezone(LISBON).replace(tzinfo=None) for r in rows_o]
+        lab = f"observado ({hist.get('station', 'IPMA')})"
+        if rows_o:
+            axes[0].plot(xo, [r.get("wind") for r in rows_o], color="#1f6fd1", lw=1.4, label=lab)
+            axes[2].bar(xo, [r.get("rain") or 0 for r in rows_o], width=0.03, color="#1f6fd1", alpha=.9, label=lab)
+            axes[3].plot(xo, [r.get("temp") for r in rows_o], color="#1f6fd1", lw=1.4, label=lab)
+            axes[1].text(0.02, 0.04, "sem rajadas observadas (IPMA)", transform=axes[1].transAxes, fontsize=5.2,
+                         color="#1f6fd1")
+        nowx = now.astimezone(LISBON).replace(tzinfo=None)
+        for ax in axes:
+            ax.axvline(nowx, color="#1f6fd1", lw=.9, ls=":")
+        axes[3].legend(handles=[h_ for h_ in axes[3].get_legend_handles_labels()[0]], loc="lower right",
+                       fontsize=5.2, frameon=False)
     axes[1].legend(loc="upper left", fontsize=6, frameon=False)
     fig.tight_layout(pad=.4)
     buf = io.BytesIO()
@@ -263,7 +280,7 @@ def build_pdf(report, now=None):
     from linguagem import resumo
     from reportlab.lib.utils import simpleSplit
     all_w0, _ = official_warnings(report)
-    rs = resumo(report, days, all_w0, now)
+    rs = resumo(report, days, all_w0, now, com_avisos=False)
     lv = rs["nivel"]
     tw = W - 2 * M - 9 * mm
     blocks = [("O que esperar", rs["dias"]), ("O que pode acontecer", rs["pode"]),
@@ -296,34 +313,30 @@ def build_pdf(report, now=None):
         yy -= 3.9 * mm
     y -= box_h + 5 * mm
 
-    # Avisos IPMA em vigor (distrito de Leiria): uma linha compacta
+    # Avisos IPMA em vigor (distrito de Leiria), ao estilo do IPMA
+    from realce import warning_card
     all_w, stale_w = official_warnings(report)
     warnings = [w for w in all_w if _t(w["end"]) > now]
-    c.setFont("DVB", 9)
+    rank = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
+    c.setFont("DVB", 9.5)
     c.setFillColor(colors.HexColor(NAVY))
-    c.drawString(M, y, "Avisos IPMA (Leiria):")
-    x = M + c.stringWidth("Avisos IPMA (Leiria):", "DVB", 9) + 2.5 * mm
-    c.setFont("DV", 7.8)
+    c.drawString(M, y, "Avisos IPMA · distrito de Leiria")
+    y -= 2.5 * mm
     if not warnings:
+        c.setFont("DV", 8.5)
         c.setFillColor(colors.HexColor("#333333"))
-        c.drawString(x, y, "sem avisos em vigor ou previstos.")
-    for w in warnings[:5]:
-        k = params.LEVELS.index(w["level"]) if w["level"] in params.LEVELS else 1
-        txt = f"{w['phenomenon']} {_t(w['start']).astimezone(LISBON):%d/%m %Hh}–{_t(w['end']).astimezone(LISBON):%d/%m %Hh}"
-        tw_ = c.stringWidth(txt, "DV", 7.8)
-        if x + tw_ + 5 * mm > W - M:
-            y -= 4 * mm
-            x = M + 2 * mm
-        c.setFillColor(colors.HexColor(LEVEL_COLOR[k]))
-        c.circle(x + 1.4 * mm, y + 1 * mm, 1.4 * mm, stroke=0, fill=1)
-        c.setFillColor(colors.HexColor("#222222"))
-        c.drawString(x + 3.6 * mm, y, txt)
-        x += tw_ + 7 * mm
+        c.drawString(M + 2 * mm, y - 2.5 * mm, "Sem avisos em vigor ou previstos.")
+        y -= 5 * mm
+    many = len(warnings) > 2
+    for w in sorted(warnings, key=lambda w: (-rank.get(w["level"], 0), w["start"]))[:4]:
+        marine = "agita" in w["phenomenon"].lower()
+        y = warning_card(c, M, y, W - 2 * M, w, LISBON, desc_lines=(0 if marine else 1) if many else 2, size=7.2)
     if stale_w:
-        y -= 4 * mm
+        c.setFont("DV", 7.6)
         c.setFillColor(colors.HexColor("#b03a2e"))
-        c.drawString(M + 2 * mm, y, "IPMA indisponível nesta análise: últimos avisos conhecidos — confirme em ipma.pt")
-    y -= 6.5 * mm
+        c.drawString(M + 2 * mm, y - 1 * mm, "IPMA indisponível nesta análise: últimos avisos conhecidos — confirme em ipma.pt")
+        y -= 4 * mm
+    y -= 3 * mm
 
     # Quadro dia a dia
     c.setFont("DVB", 9.5)
@@ -451,7 +464,10 @@ def build_pdf(report, now=None):
         iw, ih = img.getSize()
         w = W - 2 * M
         h = w * ih / iw
-        c.drawImage(img, M, y - h, w, h)
+        room = y - 50 * mm  # espaço para a antevisão a 7 dias e o rodapé
+        if h > room:
+            w, h = w * room / h, room
+        c.drawImage(img, M + (W - 2 * M - w) / 2, y - h, w, h)
         y -= h + 3 * mm
     except Exception:
         pass
@@ -515,7 +531,7 @@ def build_pdf(report, now=None):
         c.setFillColor(colors.HexColor("#555555"))
         c.drawString(M + 72 * mm, y, "observações IPMA indisponíveis nesta análise (sem resposta do IPMA)")
         y -= 4 * mm
-    if st or now_items:
+    if (st or now_items) and y > 26 * mm:
         y -= 1.5 * mm
         c.setFont("DVB", 9.5)
         c.setFillColor(colors.HexColor(NAVY))

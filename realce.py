@@ -64,3 +64,42 @@ def draw_rich(c, x, y, line, size, color, align="left", width=0):
         xx += c.stringWidth(w_, "DVB" if b else "DV", size) + (sp if space else 0)
 
 
+
+
+MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
+WARN_FILL = {"Amarelo": "#ffe600", "Laranja": "#ff9900", "Vermelho": "#e3001b"}
+
+
+def warning_card(c, x, y, width, w, tz, desc_lines=3, size=7.4, lead=None):
+    """Aviso ao estilo do IPMA: barra na cor do nível com «Fenómeno - Nível [ 24 Dez 06:00 - 24 Dez 15:00 ]»
+    e a descrição por baixo. Devolve o novo y."""
+    from datetime import datetime
+    from reportlab.lib.units import mm
+    from reportlab.lib.utils import simpleSplit
+    lead = lead or size * 0.42 * mm
+    a = datetime.fromisoformat(w["start"]).astimezone(tz)
+    b = datetime.fromisoformat(w["end"]).astimezone(tz)
+    title = (f"{w['phenomenon']} - {w['level']} [ {a.day} {MESES[a.month - 1]} {a:%H:%M} - "
+             f"{b.day} {MESES[b.month - 1]} {b:%H:%M} ]")
+    bh = size * 0.55 * mm + (1.5 * mm if not desc_lines else 2.2 * mm)
+    c.setFillColor(colors.HexColor(WARN_FILL.get(w["level"], "#ffe600")))
+    c.rect(x, y - bh, width, bh, stroke=0, fill=1)
+    c.setFillColor(colors.HexColor("#ffffff" if w["level"] == "Vermelho" else "#1f1f1f"))
+    c.setFont("DVB", size + 0.4)
+    c.drawString(x + 1.6 * mm, y - bh + (0.95 * mm if not desc_lines else 1.25 * mm), title)
+    y -= bh + 0.6 * mm
+    desc = (w.get("description") or "").replace(".Impactos", ". Impactos").strip()
+    if desc and desc_lines:
+        lines = simpleSplit(desc, "DV", size - 0.4, width - 3.2 * mm)
+        if len(lines) > desc_lines:
+            lines = lines[:desc_lines]
+            lines[-1] = lines[-1].rstrip(" .,;") + "…"
+        c.setFont("DV", size - 0.4)
+        c.setFillColor(colors.HexColor("#333333"))
+        for ln in lines:
+            y -= lead
+            c.drawString(x + 1.6 * mm, y + 0.8 * mm, ln)
+        c.setStrokeColor(colors.HexColor("#d9d9d9"))
+        c.setLineWidth(.4)
+        c.line(x, y - 0.4 * mm, x + width, y - 0.4 * mm)
+    return y - (1.6 * mm if desc and desc_lines else 0.4 * mm)

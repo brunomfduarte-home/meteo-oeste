@@ -45,7 +45,7 @@ def click_wake(page):
 PDF_MARKS = {  # botão → texto que só existe na versão atual de cada relatório
     "Relatório executivo (PDF)": "RESUMO EXECUTIVO",
     "Eventos ao ar livre (PDF)": "Dia a dia · 10h–21h",
-    "Relatório técnico (PDF)": "LEITURA EM 30 SEGUNDOS",
+    "Relatório técnico SMPC (PDF)": "LEITURA EM 30 SEGUNDOS",
 }
 
 

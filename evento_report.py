@@ -857,8 +857,9 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
     y -= 2 * mm
 
     # Avisos: em vigor e possíveis
-    poss = possible(report)
-    all_warn = [w for d in days for w in warnings_for(report, d)]
+    # agitação marítima não conta para eventos ao ar livre (aplica-se à costa)
+    poss = [p_ for p_ in possible(report) if "agita" not in (p_.get("label") or "").lower()]
+    all_warn = [w for d in days for w in warnings_for(report, d) if not w["marine"]]
     seen, uniq = set(), []
     for w in all_warn:
         k = (w["phen"], w["level"], w["when"])
@@ -870,7 +871,7 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
     xx = M + c.stringWidth("Avisos IPMA:", "DVB", 8) + 2.5 * mm
     stale_w = official_warnings(report)[1]
     if not uniq:
-        text(c, xx, y - 3.3 * mm, "sem avisos meteorológicos para estes dias", 8, False, "#1e8e3e")
+        text(c, xx, y - 3.3 * mm, "sem avisos meteorológicos em terra para estes dias", 8, False, "#1e8e3e")
     for w in uniq[:4]:
         col = params.WARN_COLORS[w["level"]]
         s = f"{params.LEVELS[w['level']]} · {w['phen']} · {w['when']}"

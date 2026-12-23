@@ -513,8 +513,11 @@ def panel():
             st.warning("Avisos IPMA indisponíveis nesta análise: não há mensagem para mostrar.")
             return
         items = official_mod.episodes(active)
+        if audience == "eventos":  # a agitação marítima aplica-se à costa, não aos eventos ao ar livre
+            items = [e for e in items if "agita" not in (e.get("phenomenon") or "").lower()]
         if not items:
-            st.caption("Sem avisos IPMA em vigor ou previstos para Leiria: os canais não publicam nada.")
+            st.caption("Sem avisos IPMA em terra em vigor ou previstos para Leiria." if audience == "eventos" else
+                       "Sem avisos IPMA em vigor ou previstos para Leiria: os canais não publicam nada.")
             return
         sent = {(e["phenomenon"], e["level"]) for e in report.get("public_items") or []}
         for e in items:
@@ -539,7 +542,8 @@ def panel():
             channel_message(audience)
             st.subheader("Picos previstos para as próximas 24 horas")
             options = [r for r in short if r["window"] == "0–24 h" and "value" in r and r["level"] > 0
-                       and dt(r["end"]) > datetime.now(timezone.utc)]
+                       and dt(r["end"]) > datetime.now(timezone.utc)
+                       and not (audience == "eventos" and r["metric"] == "Agitação Marítima")]
             for row in sorted(options, key=lambda r: (-r["level"], r["end"])):
                 st.markdown(f"**{ICONS[LEVELS[row['level']]]} Sinal de modelo · {row['metric']} · {peak_text(row)}**")
                 effects, protect, event = ADVICE[row["metric"]]
@@ -555,8 +559,9 @@ def panel():
                              value=draft, height=240)
                 st.download_button("Descarregar texto", draft, f"meteo-{audience}.txt")
 
-            if (active or report.get("withdrawn")) and not stale:
-                choices = [(w, False) for w in active] + [(w, True) for w in report.get("withdrawn", [])]
+            land = (lambda ws: [w for w in ws if audience != "eventos" or "agita" not in (w.get("phenomenon") or "").lower()])
+            if (land(active) or land(report.get("withdrawn") or [])) and not stale:
+                choices = [(w, False) for w in land(active)] + [(w, True) for w in land(report.get("withdrawn") or [])]
                 w, removed = st.selectbox("Aviso IPMA ou atualização", choices, key=f"official-{audience}",
                     format_func=lambda item: ("Anterior · " if item[1] else "") +
                     f"{item[0]['level']} · {item[0]['phenomenon']} · {local(item[0]['start'])}")

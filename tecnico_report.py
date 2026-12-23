@@ -1,6 +1,6 @@
 """Relatório técnico (2 páginas A4): períodos críticos, efeitos expectáveis, cenário mais provável e pior cenário,
 concordância dos modelos e comparação com o observado (nowcast)."""
-REPORTS_VERSION = "2026-12-23b"  # tem de coincidir com app.py
+REPORTS_VERSION = "2026-12-23c"  # tem de coincidir com app.py
 import io
 from datetime import datetime, timedelta, timezone
 
@@ -389,8 +389,13 @@ def quick_read(p, report, items, days, now, title="LEITURA EM 30 SEGUNDOS", exec
     if executive:
         temps = [d["tmin"][0] for d in days[:3] if d["tmin"][0] is not None] + \
                 [d["tmax"][0] for d in days[:3] if d["tmax"][0] is not None]
+        rank_ = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
+        sea = [w for w in warns if "agita" in (w.get("phenomenon") or "").lower() and _t(w["end"]) > now]
+        slv = max([rank_.get(w["level"], 0) for w in sea] + [0])
         tiles = tiles[:3] + [("Temperatura · 3 dias", f"{n(min(temps))} a {n(max(temps), 0, '°C')}" if temps else "—",
-                              "mínima e máxima", "#fff4e5", "#1f1f1f"), tiles[4]]
+                              "mínima e máxima", "#fff4e5", "#1f1f1f"), tiles[4],
+                             ("Agitação marítima · costa", LV_NAME[slv].upper(), "aviso IPMA" if slv else "sem aviso",
+                              LV_FILL[slv] if slv else "#e8f5e9", LV_TEXT[slv])]
     gap = 2 * mm
     tw = (W - 2 * M - (len(tiles) - 1) * gap) / len(tiles)
     th = 17 * mm
@@ -425,7 +430,23 @@ def quick_read(p, report, items, days, now, title="LEITURA EM 30 SEGUNDOS", exec
                      f"{n(lk.get('value'), nd, top.get('unit', ''))} ({when(lk.get('t'))}); pior cenário "
                      f"{n(wr.get('value'), nd, top.get('unit', ''))} ({when(wr.get('t'))})."))
     msgs.append(("Quando", "; ".join(crit) + "." if crit else "sem períodos críticos em terra nos próximos 3 dias."))
-    msgs.append(("Efeitos", " ".join(rs["pode"][:1 if executive else 2])))
+    if executive:
+        land_eff = [x for x in rs["pode"] if "agitação marítima" not in x.lower()]
+        msgs.append(("Efeitos", land_eff[0] if land_eff else "sem efeitos relevantes em terra."))
+        rank_ = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
+        sea = sorted([w for w in warns if "agita" in (w.get("phenomenon") or "").lower() and _t(w["end"]) > now],
+                     key=lambda w: (-rank_.get(w["level"], 0), w["start"]))
+        if sea:
+            parts = []
+            for w in sea[:3]:
+                desc = (w.get("description") or "").split(".")[0]
+                h_ = re.findall(r"\d+(?:,\d+)?\s?a\s\d+(?:,\d+)?\s?metros|\d+(?:,\d+)?\s?metros", desc)
+                parts.append(f"aviso {w['level'].lower()} {when(w['start'])}–{when(w['end'])}"
+                             + (f" (ondas {h_[0].replace('metros', 'm')})" if h_ else ""))
+            msgs.append(("Mar · costa", "Agitação marítima: " + "; ".join(parts)
+                         + ". Evitar a orla costeira, a barra da lagoa e os paredões."))
+    else:
+        msgs.append(("Efeitos", " ".join(rs["pode"][:2])))
     up = [i for i in nitems if i["status"] == "acima do previsto"]
     conf = rs["confianca"].rstrip(".")
     if nitems:

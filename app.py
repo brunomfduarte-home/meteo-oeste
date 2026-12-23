@@ -21,7 +21,7 @@ import eventos_ui
 # O Streamlit Cloud pode manter em memória versões antigas dos módulos depois de uma atualização do código:
 # se faltar algo recente, recarregam-se pela ordem das dependências.
 if (not hasattr(ui, "summary_table") or getattr(ui, "UI_VERSION", 0) < 2
-        or not hasattr(report_pdf, "critical_periods")):
+        or not hasattr(report_pdf, "RESUMO_SIMPLES")):
     import importlib
     import diario
     import meteogram
@@ -224,6 +224,13 @@ def event_pdf(generated_at, payload):
     return evento_report.build_pdf(json.loads(payload))
 
 
+@st.cache_data(show_spinner="A preparar o relatório técnico…", max_entries=4)
+def technical_pdf(generated_at, payload):
+    """PDF técnico (2 páginas), gerado uma vez por análise."""
+    import tecnico_report
+    return tecnico_report.build_pdf(json.loads(payload))
+
+
 @st.fragment(run_every="5m")
 @st.cache_data(show_spinner="A preparar o relatório…", max_entries=4)
 def executive_pdf(generated_at, payload):
@@ -286,22 +293,23 @@ def panel():
 
     warnings = report["warnings"]
     stamp = f"{dt(report['generatedAt']).astimezone(LISBON):%Y%m%d-%H%M}"
-    col_exec, col_event = st.columns(2)
+    col_exec, col_event, col_tec = st.columns(3)
     with col_exec:
         try:
             pdf = executive_pdf(report["generatedAt"], json.dumps(report, default=str))
-            st.download_button("Relatório executivo (PDF) · 3 dias + 7 dias", pdf,
+            st.download_button("Relatório executivo (PDF)", pdf,
                                f"relatorio-meteorologico-obidos-{stamp}.pdf",
                                mime="application/pdf", key="pdf_exec", type="primary",
                                icon=":material/picture_as_pdf:", width="stretch",
-                               help="Uma página: estado geral, avisos IPMA, quadro dia a dia, gráfico de 72 h, "
-                                    "antevisão a 7 dias, últimas 24 h observadas e medidas a tomar.")
+                               help="Uma página para o executivo municipal, em linguagem simples: em resumo (o que esperar, "
+                                    "o que pode acontecer, o que propomos), avisos IPMA, dia a dia, gráfico de 72 h, "
+                                    "antevisão a 7 dias e últimas 24 h observadas.")
         except Exception as error:  # o relatório não pode parar o painel
             st.caption(f"Relatório executivo indisponível nesta análise ({type(error).__name__}).")
     with col_event:
         try:
             pdf_ev = event_pdf(report["generatedAt"], json.dumps(report, default=str))
-            st.download_button("Eventos ao ar livre · organização (PDF)", pdf_ev,
+            st.download_button("Eventos ao ar livre (PDF)", pdf_ev,
                                f"eventos-ar-livre-obidos-{stamp}.pdf",
                                mime="application/pdf", key="pdf_evento", type="primary",
                                icon=":material/festival:", width="stretch",
@@ -310,6 +318,18 @@ def panel():
                                     "21h e antevisão a 7 dias, segundo a grelha do SMPC.")
         except Exception as error:  # noqa: BLE001
             st.caption(f"Relatório para eventos indisponível nesta análise ({type(error).__name__}).")
+    with col_tec:
+        try:
+            pdf_tec = technical_pdf(report["generatedAt"], json.dumps(report, default=str))
+            st.download_button("Relatório técnico (PDF)", pdf_tec,
+                               f"relatorio-tecnico-obidos-{stamp}.pdf",
+                               mime="application/pdf", key="pdf_tecnico", type="primary",
+                               icon=":material/analytics:", width="stretch",
+                               help="Duas páginas para a equipa técnica: períodos críticos e efeitos expectáveis, "
+                                    "cenário mais provável e pior cenário com probabilidades, o que diz cada modelo, "
+                                    "evolução a 72 h e comparação com o observado (nowcast).")
+        except Exception as error:  # noqa: BLE001
+            st.caption(f"Relatório técnico indisponível nesta análise ({type(error).__name__}).")
     def events_summary():
         try:
             if not hasattr(eventos_ui.ev, "set_criteria"):  # módulo antigo em memória no Streamlit Cloud

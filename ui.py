@@ -75,6 +75,9 @@ CSS = """
 .st-key-pdf_evento button {background: #1e6b4f !important; border-color: #1e6b4f !important; color: #fff !important;
   padding: .7rem 1rem !important;}
 .st-key-pdf_evento button p {font-size: 1.05rem !important; font-weight: 700 !important;}
+.st-key-pdf_tecnico button {background: #4a4f5c !important; border-color: #4a4f5c !important; color: #fff !important;}
+.st-key-pdf_tecnico button p {font-size: 1.05rem !important; font-weight: 700 !important;}
+.st-key-pdf_tecnico button:hover {background: #5d6372 !important; border-color: #5d6372 !important;}
 .st-key-pdf_evento button:hover {background: #26855f !important; border-color: #26855f !important;}
 .chip {display: inline-block; border-radius: 8px; padding: 3px 9px; margin: 2px 4px 2px 0; font-size: .82rem;
        border: 1px solid rgba(128,128,128,.35);}

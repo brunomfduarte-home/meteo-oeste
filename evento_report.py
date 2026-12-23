@@ -201,6 +201,7 @@ def warnings_for(report, day):
         if k and ws < end and we > start:
             official.append({"level": k, "phen": w.get("phenomenon"),
                              "marine": "agita" in (w.get("phenomenon") or "").lower(),
+                             "start": ws, "end": we,
                              "when": f"{ws.astimezone(LISBON):%d/%m %Hh}–{we.astimezone(LISBON):%d/%m %Hh}"})
     return sorted(official, key=lambda x: -x["level"])
 
@@ -341,6 +342,178 @@ def strip_label(c, x0, x1, y, h, msg, fill, muted=False):
     c.roundRect(cx - tw / 2, y + h / 2 - 2.2 * mm, tw, 4.4 * mm, 1.2 * mm, stroke=1, fill=1)
     c.setFillColor(colors.HexColor("#111111" if not muted else "#5a6672"))
     c.drawCentredString(cx, y + h / 2 - 1 * mm, msg)
+
+
+def fade(col, k=0.6):
+    """Mistura a cor com branco (horas já decorridas)."""
+    h = col.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return "#%02x%02x%02x" % tuple(round(v + (255 - v) * k) for v in (r, g, b))
+
+
+def day_line(report, day, rows, k, now_):
+    """Um dia em poucas palavras para leigos: chuva, vento, temperatura e sensação, com picos e probabilidade."""
+    from linguagem import chuva as w_rain, vento as w_wind, _n
+    live = [r for r in rows if r.get("gust") is not None]
+    if not live:
+        return "sem dados"
+    out = []
+    total = sum(r.get("rain") or 0 for r in live)
+    prob = max([r.get("rain_prob") or 0 for r in live] + [0])
+    p_r = peak(live, "rain", 0.1, "mm/h", 1, ratio=0.6)
+    if total < 0.5:
+        out.append("seco" + (f" (prob. chuva {round(prob * 100)}%)" if prob >= 0.1 else ""))
+    else:
+        out.append(f"{w_rain(total)} {_n(total)} mm" + (f", mais forte {p_r['from']}h–{p_r['to']}h" if p_r else "")
+                   + f" (prob. {round(prob * 100)}%)")
+    p_g = peak(live, "gust", 0.05, "km/h")
+    if p_g:
+        g = p_g["value"]
+        out.append(f"{w_wind(g)}, rajadas até {_n(g)} km/h " + (f"às {p_g['at']}h" if g < 38 else f"{p_g['from']}h–{p_g['to']}h"))
+    t = [r["temp"] for r in live if r.get("temp") is not None]
+    fe = [r["feels"] for r in live if r.get("feels") is not None]
+    if t:
+        out.append(f"{_n(min(t))}–{_n(max(t))} °C" + (f" (sensação {_n(min(fe))}–{_n(max(fe))} °C)" if fe else ""))
+    if any(r.get("storm") for r in live):
+        out.append("possível trovoada")
+    return " · ".join(out)
+
+
+def day_table(c, x, y, W, days, all_rows, report, now_, h0, h1):
+    """Quadro dia a dia no horário do evento, como no relatório executivo: valor mais provável e,
+    entre parênteses, o pior cenário. Cor = grelha do SMPC (rajada e chuva)."""
+    now_l = now_.astimezone(LISBON)
+    text(c, x, y - 1 * mm, f"Dia a dia · {h0}h–{h1}h · valor mais provável e, entre parênteses, o pior cenário", 9.5, True, NAVY)
+    y -= 3 * mm
+    lw = 40 * mm
+    cw = (W - lw) / max(len(days), 1)
+    hh, rh = 6.5 * mm, 9 * mm + LAYOUT["extra"]
+    c.setFillColor(colors.HexColor(NAVY))
+    c.rect(x, y - hh, W, hh, stroke=0, fill=1)
+    text(c, x + 2 * mm, y - 4.1 * mm, "Parâmetro", 8.4, True, "#ffffff")
+    for k, d in enumerate(days):
+        lab = label(d, k) + (" (a partir de agora)" if d == now_l.date() else "")
+        text(c, x + lw + (k + 0.5) * cw, y - 4.1 * mm, lab, 8.2, True, "#ffffff", "center")
+    y -= hh
+
+    def stats(day, rows):
+        live = [r for r in rows if r.get("gust") is not None]
+        if day == now_l.date():
+            live = [r for r in live if r["h"] >= now_l.hour] or live
+        return live
+
+    def warn_lv(day, live, words):
+        """Nível da proposta dado pelos avisos IPMA (vento ou chuva) nas horas do evento."""
+        lv_ = 0
+        for w in warnings_for(report, day):
+            if w["marine"] or not any(k_ in (w["phen"] or "").lower() for k_ in words) or not w.get("start"):
+                continue
+            for r in live:
+                t_ = datetime(day.year, day.month, day.day, r["h"], tzinfo=LISBON)
+                if w["start"] <= t_ < w["end"]:
+                    lv_ = max(lv_, CRITERIA[MODE["name"]]["off"][w["level"]])
+        return lv_
+
+    def mx(rows, key):
+        vals = [(r[key], r["h"]) for r in rows if r.get(key) is not None]
+        return max(vals) if vals else (None, None)
+
+    rows_def = ["Chuva no período", "Chuva máx. em 1 h", "Vento médio máx.", "Rajada máx.", "Trovoada",
+                "Temperatura mín. / máx."]
+    for ri, name in enumerate(rows_def):
+        fill_row = "#ffffff" if ri % 2 == 0 else "#f5f7fa"
+        c.setFillColor(colors.HexColor(fill_row))
+        c.rect(x, y - rh, W, rh, stroke=0, fill=1)
+        text(c, x + 2 * mm, y - rh / 2 - 1.2 * mm, name, 8.8, False, "#1f1f1f")
+        for k, (d, rows) in enumerate(zip(days, all_rows)):
+            live = stats(d, rows)
+            cx = x + lw + (k + 0.5) * cw
+            main, sub, lv, warn_up = "—", "", 0, False
+            if live:
+                if ri == 0:
+                    tot = sum(r.get("rain") or 0 for r in live)
+                    totw = sum(r.get("rain_max") or 0 for r in live)
+                    pr = max([r.get("rain_prob") or 0 for r in live] + [0])
+                    main = f"{f(tot, 1) if tot >= 0.05 else '0'} mm"
+                    sub = (f"(até {f(totw, 1)} mm) · " if totw >= tot + 0.5 else "") + f"prob. chuva {round(pr * 100)}%"
+                elif ri == 1:
+                    v, hv = mx(live, "rain")
+                    vw, _ = mx(live, "rain_max")
+                    main = f"{f(v, 1) if v and v >= 0.05 else '0'} mm"
+                    sub = ((f"às {hv}h · " if v and v >= 0.1 else "") + (f"(até {f(vw, 1)} mm)" if vw and vw >= (v or 0) + 0.3 else "")).strip(" ·")
+                    lv = max(grid_level("rain", round(v or 0, 1)), warn_lv(d, live, ("precip", "chuva")))
+                    warn_up = grid_level("rain", round(vw or 0, 1)) > lv
+                elif ri == 2:
+                    v, hv = mx(live, "wind")
+                    vw, _ = mx(live, "wind_max")
+                    arr = direction(circ_mean([r.get("dir") for r in live]))[1]
+                    main = f"{f(v)} km/h {arr}".strip()
+                    sub = f"(até {f(vw)} km/h)" if vw and vw > (v or 0) + 2 else ""
+                elif ri == 3:
+                    p_ = peak(live, "gust", 0.05, "km/h")
+                    v = p_["value"] if p_ else None
+                    vw, _ = mx(live, "gust_max")
+                    main = f"{f(v)} km/h"
+                    sub = ((f"às {p_['at']}h" if (v or 0) < 38 else f"{p_['from']}h–{p_['to']}h") if p_ else "") + \
+                          (f" · (até {f(vw)} km/h)" if vw and vw > (v or 0) + 2 else "")
+                    lv = max(grid_level("gust", round(v or 0)), warn_lv(d, live, ("vento",)))
+                    warn_up = grid_level("gust", round(vw or 0)) > lv
+                    if warn_lv(d, live, ("vento",)) > grid_level("gust", round(v or 0)):
+                        sub = "aviso IPMA · " + sub
+                elif ri == 4:
+                    st = [r["h"] for r in live if r.get("storm")]
+                    main = f"Possível {min(st)}h–{max(st) + 1}h" if st else "Não prevista"
+                    lv = 1 if st else 0
+                else:
+                    t = [r["temp"] for r in live if r.get("temp") is not None]
+                    fe = [r["feels"] for r in live if r.get("feels") is not None]
+                    main = f"{f(min(t))} / {f(max(t))} °C" if t else "—"
+                    sub = f"(sensação {f(min(fe))} / {f(max(fe))} °C)" if fe else ""
+            if lv:
+                c.setFillColor(colors.HexColor(GRID_COLOR[lv]))
+                c.rect(x + lw + k * cw + 0.3 * mm, y - rh + 0.3 * mm, cw - 0.6 * mm, rh - 0.6 * mm, stroke=0, fill=1)
+            tc = "#ffffff" if lv == 3 else "#1f1f1f"
+            off_ = LAYOUT["extra"] / 2
+            text(c, cx, y - (4 * mm + off_ if sub else rh / 2 + 1.5 * mm), main + (" ⚠" if warn_up else ""), 10.2, True, tc, "center")
+            if sub:
+                text(c, cx, y - 7.3 * mm - off_, sub, 6.9, False, "#c0392b" if "até" in sub and not lv else tc, "center")
+        c.setStrokeColor(colors.HexColor("#dde3ea"))
+        c.setLineWidth(.4)
+        c.line(x, y - rh, x + W, y - rh)
+        y -= rh
+    y = wrap(c, "Cor = critérios do SMPC para eventos (no fim da página). ⚠ = o pior cenário atinge um nível acima. "
+             "Seta = para onde sopra o vento.", x, y - 3 * mm, W, size=6.4, leading=2.7 * mm, color="#555555")
+    return y
+
+
+def day_summary(c, x, y, W, day, k, rows, report, now_):
+    """Linha do dia + faixa horária colorida (grelha SMPC)."""
+    now_l = now_.astimezone(LISBON)
+    lab = label(day, k)
+    line = day_line(report, day, rows, k, now_)
+    lw = 34 * mm
+    text(c, x, y - 3.4 * mm, lab, 9.4, True, NAVY)
+    yy = wrap(c, line, x + lw, y - 3.4 * mm, W - lw, size=9, leading=4 * mm, color="#1f1f1f")
+    yy += 2 * mm
+    n_ = max(len(rows), 1)
+    cw = (W - lw) / n_
+    warn = [w for w in warnings_for(report, day) if not w["marine"]
+            and any(k in (w["phen"] or "").lower() for k in ("vento", "precip", "chuva", "trovoada"))]
+    for j, r in enumerate(rows):
+        lv = max(grid_level("gust", round(r.get("gust") or 0)), grid_level("rain", round(r.get("rain") or 0, 1)))
+        t_ = datetime(day.year, day.month, day.day, r["h"], tzinfo=LISBON)
+        for w in warn:  # hora dentro de um aviso IPMA: a cor segue a proposta (amarelo → laranja, laranja → vermelho)
+            if w.get("start") and w["start"] <= t_ < w["end"]:
+                lv = max(lv, CRITERIA[MODE["name"]]["off"][w["level"]])
+        col = GRID_COLOR[lv]
+        past = day == now_l.date() and r["h"] < now_l.hour
+        if past:
+            col, lv = "#eeeeee", 0
+        c.setFillColor(colors.HexColor(col))
+        c.rect(x + lw + j * cw + 0.2 * mm, yy - 5 * mm, cw - 0.4 * mm, 5 * mm, stroke=0, fill=1)
+        text(c, x + lw + (j + 0.5) * cw, yy - 3.5 * mm, f"{r['h']}h", 6.8, not past,
+             "#ffffff" if lv == 3 else "#9a9a9a" if past else "#1f1f1f", "center")
+    return yy - 5 * mm - 4 * mm
 
 
 def day_grid(c, x, y, W, day, i, rows, report, now_):
@@ -755,11 +928,20 @@ def last24(report):
     return st, nc
 
 
+LAYOUT = {"extra": 0.0, "free": 0.0}
+STRETCH_UNITS = 16  # 3 linhas da comunicação (×2) + 6 linhas do quadro + 7 dias + 3 intervalos
+
+
 def build_pdf(report, start_day=None, h0=10, h1=21, now=None, criteria="smpc"):
+    """Gera o PDF em duas passagens: a primeira mede o espaço livre, a segunda distribui-o pela página."""
     set_criteria(criteria)
     try:
+        LAYOUT["extra"] = 0.0
+        _build_pdf(report, start_day, h0, h1, now)
+        LAYOUT["extra"] = max(0.0, min(LAYOUT["free"] / STRETCH_UNITS, 4.5 * mm))
         return _build_pdf(report, start_day, h0, h1, now)
     finally:
+        LAYOUT["extra"] = 0.0
         set_criteria("smpc")
 
 
@@ -798,31 +980,27 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
     y -= 2 * mm
 
     # Avisos: em vigor e possíveis
-    poss = possible(report)
-    all_warn = [w for d in days for w in warnings_for(report, d)]
+    # agitação marítima não conta para eventos ao ar livre (aplica-se à costa)
+    poss = [p_ for p_ in possible(report) if "agita" not in (p_.get("label") or "").lower()]
+    all_warn = [w for d in days for w in warnings_for(report, d) if not w["marine"]]
     seen, uniq = set(), []
     for w in all_warn:
         k = (w["phen"], w["level"], w["when"])
         if k not in seen:
             seen.add(k)
             uniq.append(w)
-    bh = 4.6 * mm
-    text(c, M, y - 3.3 * mm, "Avisos IPMA:", 8, True, NAVY)
-    xx = M + c.stringWidth("Avisos IPMA:", "DVB", 8) + 2.5 * mm
+    from realce import warning_card
     stale_w = official_warnings(report)[1]
-    if not uniq:
-        text(c, xx, y - 3.3 * mm, "sem avisos meteorológicos para estes dias", 8, False, "#1e8e3e")
-    for w in uniq[:4]:
-        col = params.WARN_COLORS[w["level"]]
-        s = f"{params.LEVELS[w['level']]} · {w['phen']} · {w['when']}"
-        tw = c.stringWidth(s, "DVB", 7.2) + 4 * mm
-        if xx + tw > W - M:
-            break
-        c.setFillColor(colors.HexColor(col))
-        c.roundRect(xx, y - bh, tw, bh - 0.6, 1.2 * mm, stroke=0, fill=1)
-        text(c, xx + 2 * mm, y - 3.3 * mm, s, 7.2, True, "#1f1f1f" if col in (YELLOW, ORANGE) else "#ffffff")
-        xx += tw + 2 * mm
-    y -= bh + 1.2 * mm
+    land = [w for w in official_warnings(report)[0] if "agita" not in (w.get("phenomenon") or "").lower()
+            and _t(w["end"]) > now and _t(w["start"]) < datetime(days[-1].year, days[-1].month, days[-1].day, tzinfo=LISBON) + timedelta(days=1)]
+    if not land:
+        text(c, M, y - 3.3 * mm, "Avisos IPMA:", 8, True, NAVY)
+        text(c, M + c.stringWidth("Avisos IPMA:", "DVB", 8) + 2.5 * mm, y - 3.3 * mm,
+             "sem avisos meteorológicos em terra para estes dias", 8, False, "#1e8e3e")
+        y -= 5.8 * mm
+    rank = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
+    for w in sorted(land, key=lambda w: (-rank.get(w["level"], 0), w["start"]))[:2]:
+        y = warning_card(c, M, y, W - 2 * M, w, LISBON, desc_lines=1, size=7.2)
     if stale_w:
         text(c, M, y - 3 * mm, "IPMA indisponível nesta análise: avisos acima são os últimos conhecidos — "
              "confirme em ipma.pt antes de decidir.", 7.2, True, "#b03a2e")
@@ -843,7 +1021,7 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
     c.rect(M, y - 6.2 * mm, W - 2 * M, 6.2 * mm, stroke=0, fill=1)
     text(c, M + 2.5 * mm, y - 4.3 * mm, f"COMUNICAÇÃO DO SMPC À ORGANIZAÇÃO · eventos ao ar livre, {h0}h–{h1}h", 9.2, True, "#ffffff")
     y -= 6.2 * mm
-    dw, bw = 30 * mm, 33 * mm
+    dw, bw = 34 * mm, 33 * mm
     for k, (d, rows) in enumerate(zip(days, all_rows)):
         live = [r for r in rows if not (d == now_l.date() and r["h"] < now_l.hour)] or rows
         dec = decision(live, warnings_for(report, d), antecedent_rain(report, d, live[0]["h"] if live else h0))
@@ -852,57 +1030,37 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
                  ("Possíveis efeitos: ", dec["effects"]), ("O que fazer: ", " ".join(dec["actions"]))]
         tx = M + dw + bw + 3 * mm
         tw = W - M - tx - 1 * mm
-        FS, LD = 7.5, 3.15 * mm
+        FS, LD = 8.4, 3.6 * mm
+
+        from realce import draw_rich, rich_lines
 
         def split(l, t):
             lw_ = c.stringWidth(l, "DVB", FS)
-            out, line = [], ""
-            for w_ in t.split():
-                trial = (line + " " + w_).strip()
-                if c.stringWidth(trial, "DV", FS) > tw - lw_ and line:
-                    out.append(line)
-                    line = w_
-                else:
-                    line = trial
-            return lw_, out + [line]
+            return lw_, rich_lines(c, t, FS, tw - lw_)
         parts = [(l, *split(l, t)) for l, t in lines]
-        hgt = max(2.6 * mm + LD * sum(len(p_[2]) for p_ in parts), 11 * mm)
+        hgt = max(2.6 * mm + LD * sum(len(p_[2]) for p_ in parts), 11 * mm) + 2 * LAYOUT["extra"]
         c.setFillColor(colors.HexColor("#f5f7fa" if k % 2 == 0 else "#ffffff"))
         c.rect(M, y - hgt, W - 2 * M, hgt, stroke=0, fill=1)
-        text(c, M + 2 * mm, y - hgt / 2 - 1.2 * mm, label(d, k), 9, True, NAVY)
+        text(c, M + 2 * mm, y - hgt / 2 - 1.4 * mm, label(d, k), 10.5, True, NAVY)
         c.setFillColor(colors.HexColor(col))
         c.roundRect(M + dw, y - hgt + 1.6 * mm, bw, hgt - 3.2 * mm, 2 * mm, stroke=0, fill=1)
         size = 10 if len(word) < 12 else 8.6
         text(c, M + dw + bw / 2, y - hgt / 2 - 1.3 * mm, word, size, True, tc, "center")
-        yy = y - 3.4 * mm
+        yy = y - 3.4 * mm - LAYOUT["extra"]
         for l, lw_, ls in parts:
             text(c, tx, yy, l, FS, True, "#1f1f1f")
             for ln in ls:
-                text(c, tx + lw_, yy, ln, FS, False, "#222222")
+                draw_rich(c, tx + lw_, yy, ln, FS, "#222222")
                 yy -= LD
         c.setStrokeColor(colors.HexColor("#d5dce5"))
         c.setLineWidth(.4)
         c.line(M, y - hgt, W - M, y - hgt)
         y -= hgt
-    rule = ("Grelha SMPC: verde manter · amarelo condicionar · laranja e vermelho encerrar (rajadas 38/61/91 km/h · chuva "
-            "2/10/21 mm em 1 h e 10/30/41 mm em 6 h · trovoada). Vale o limite do fabricante se for mais baixo; medir o vento no "
-            "local. Comunicação única do SMPC; alterações pelo mesmo canal. Emergência 112.") if MODE["name"] == "smpc" else (
-            "Critério: só avisos IPMA (distrito de Leiria) · sem aviso manter · amarelo condicionar · laranja e vermelho "
-            "encerrar (rajadas 70/91/130 km/h · chuva 10/21/40 mm em 1 h e 30/41/60 mm em 6 h · trovoada com aviso). "
-            "Comunicação única do SMPC; alterações pelo mesmo canal. Emergência 112.")
-    y = wrap(c, rule,
-             M, y - 3.2 * mm, W - 2 * M, size=7, leading=3 * mm, bold=True, color="#333333")
-    y -= 2 * mm
-    text(c, M, y, "Detalhe hora a hora (para consulta)", 9, True, NAVY)
-    y -= 2 * mm
-
-    # Grelhas hora a hora + picos
-    for k, (d, rows) in enumerate(zip(days, all_rows)):
-        y, peaks, warn = day_grid(c, M, y, W - 2 * M, d, k, rows, report, now)
-        y -= 1.4 * mm
-
-    y = wrap(c, ("Cores da grelha SMPC." if MODE["name"] == "smpc" else "Cores = níveis de aviso IPMA.") + " Chuva: mm/h e probabilidade. Vento: seta para onde sopra. ⚡ trovoada. Esbatido = horas passadas.", M, y, W - 2 * M, size=6.4, leading=2.7 * mm, color="#555555")
-    y -= 1.6 * mm
+    y = wrap(c, "Comunicação única do SMPC: qualquer alteração segue pelo mesmo canal. Emergência 112.",
+             M, y - 3.2 * mm, W - 2 * M, size=7.2, leading=3 * mm, bold=True, color="#333333")
+    y -= 2 * mm + LAYOUT["extra"]
+    y = day_table(c, M, y, W - 2 * M, days, all_rows, report, now, h0, h1)
+    y -= 1.5 * mm + LAYOUT["extra"]
 
     # Antevisão 7 dias
     week = daily(report, now, 7)
@@ -910,7 +1068,7 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
     y -= 1.5 * mm
     if week:
         cw = (W - 2 * M) / len(week)
-        ch = 11 * mm
+        ch = 11 * mm + LAYOUT["extra"]
         for k, d in enumerate(week):
             bx = M + k * cw
             # mesma regra da comunicação: horário do evento, valor mais provável, avisos IPMA e chuva antecedente
@@ -930,7 +1088,7 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
             c.rect(bx + 0.4 * mm, y - ch, cw - 0.8 * mm, ch, stroke=0, fill=1)
             tc = "#1f1f1f" if fill in (YELLOW, ORANGE, "#e8f5ec") else "#ffffff"
             dname = DIAS[d["date"].weekday()][:3].capitalize()
-            text(c, bx + cw / 2, y - 3.1 * mm, f"{dname} {d['date']:%d/%m}", 7.2, True, tc, "center")
+            text(c, bx + cw / 2, y - 3.1 * mm - LAYOUT["extra"] / 3, f"{dname} {d['date']:%d/%m}", 7.4, True, tc, "center")
             rain = (d.get("rain_day") or (None, None))[0]
             gust = gev if gev is not None else (d.get("gust") or (None, None))[0]
             tmax = (d.get("tmax") or (None, None))[0]
@@ -941,16 +1099,55 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
                    if _t(t).astimezone(LISBON).date() == d["date"] and ii < len(rp) and rp[ii] is not None]
             pr = max((rp[ii] for ii in idx), default=None)
             ptxt = f" ({round(pr * 100)}%)" if pr is not None else ""
-            text(c, bx + cw / 2, y - 6.2 * mm, f"☂ {f(rain, 0)} mm{ptxt} · ≋ {f(gust)}", 6.4, False, tc, "center")
-            text(c, bx + cw / 2, y - 9.3 * mm, f"☀ {f(tmin)}–{f(tmax)} °C", 6.6, False, tc, "center")
+            text(c, bx + cw / 2, y - 6.2 * mm - LAYOUT["extra"] / 2, f"☂ {f(rain, 0)} mm{ptxt} · ≋ {f(gust)}", 6.4, False, tc, "center")
+            text(c, bx + cw / 2, y - 9.3 * mm - LAYOUT["extra"] * 2 / 3, f"☀ {f(tmin)}–{f(tmax)} °C", 6.6, False, tc, "center")
         y -= ch + 3 * mm
+
+    LAYOUT["y_end"] = y
+    crit_rows = [("Proposta", "MANTER", "CONDICIONAR", "ENCERRAR", "ENCERRAR"),
+                 ("Rajadas", "< 38 km/h", "38 a 60 km/h", "> 60 km/h", "> 90 km/h"),
+                 ("Chuva em 1 h", "< 2 mm", "2 a 9 mm", "10 a 20 mm", "> 20 mm"),
+                 ("Chuva em 6 h", "< 10 mm", "10 a 29 mm", "30 a 40 mm", "> 40 mm"),
+                 ("Trovoada", "sem trovoada", "prevista na região", "1.º trovão ou aviso amarelo",
+                  "aviso laranja/vermelho")] if MODE["name"] == "smpc" else [
+                 ("Proposta", "MANTER", "CONDICIONAR", "ENCERRAR", "ENCERRAR"),
+                 ("Rajadas", "< 70 km/h", "70 a 90 km/h", "91 a 130 km/h", "> 130 km/h"),
+                 ("Chuva em 1 h", "< 10 mm", "10 a 20 mm", "21 a 40 mm", "> 40 mm"),
+                 ("Chuva em 6 h", "< 30 mm", "30 a 40 mm", "41 a 60 mm", "> 60 mm"),
+                 ("Trovoada", "sem aviso", "aviso amarelo", "aviso laranja", "aviso vermelho")]
+    rh = 3.4 * mm
+    top_ = 15 * mm + rh * len(crit_rows) + 4 * mm
+    LAYOUT["free"] = y - (top_ + 4 * mm)
+    if y > top_ + 2 * mm:
+        text(c, M, top_ - 1 * mm, ("Critérios do SMPC para eventos ao ar livre" if MODE["name"] == "smpc" else
+                                  "Critérios: avisos IPMA") + " · basta um critério para aplicar a coluna · vale o "
+             "limite do fabricante se for mais baixo", 6.4, True, "#666666")
+        cw0 = 24 * mm
+        cwi = (W - 2 * M - cw0) / 4
+        heads = [(GREEN, "#ffffff"), (YELLOW, "#1f1f1f"), (ORANGE, "#1f1f1f"), (RED, "#ffffff")]
+        for ri, row in enumerate(crit_rows):
+            yy = top_ - 3 * mm - ri * rh
+            for ci, v in enumerate(row):
+                bx = M if ci == 0 else M + cw0 + (ci - 1) * cwi
+                bw = cw0 if ci == 0 else cwi
+                if ri == 0 and ci > 0:
+                    c.setFillColor(colors.HexColor(heads[ci - 1][0]))
+                    c.rect(bx, yy - rh + 0.8 * mm, bw, rh, stroke=0, fill=1)
+                c.setStrokeColor(colors.HexColor("#d5dce5"))
+                c.setLineWidth(.3)
+                c.rect(bx, yy - rh + 0.8 * mm, bw, rh, stroke=1, fill=0)
+                col = heads[ci - 1][1] if ri == 0 and ci > 0 else "#555555"
+                if ci == 0:
+                    text(c, bx + 1.2 * mm, yy - 1.6 * mm, v, 6.2, True, "#555555")
+                else:
+                    text(c, bx + bw / 2, yy - 1.6 * mm, v, 6.2, ri == 0, col, "center")
 
     # Rodapé
     c.setStrokeColor(colors.HexColor("#c9d1dc"))
     c.line(M, 13 * mm, W - M, 13 * mm)
     wrap(c, "Fontes: IPMA (avisos e observações), Open-Meteo (ECMWF, GFS, ICON, Météo-France e ensembles). "
          "Limiares de vento para estruturas indicativos: prevalecem os limites do fabricante. Apoio à decisão — "
-         "os avisos oficiais são os do IPMA. Painel: meteo-oeste-smpc-obidos.streamlit.app",
+         "os avisos oficiais são os do IPMA.",
          M, 10 * mm, W - 2 * M, size=6.4, leading=2.7 * mm, color="#555555")
     c.showPage()
     c.save()

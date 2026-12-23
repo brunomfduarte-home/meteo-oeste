@@ -5,7 +5,7 @@ import streamlit as st
 
 import evento_report as ev
 
-from eventos_core import DIAS, H0, H1, advice, week  # noqa: E402,F401
+from eventos_core import COLORS, DIAS, H0, H1, advice, week  # noqa: E402,F401
 
 
 def chip(d):

@@ -387,7 +387,7 @@ def day_table(c, x, y, W, days, all_rows, report, now_, h0, h1):
     y -= 3 * mm
     lw = 40 * mm
     cw = (W - lw) / max(len(days), 1)
-    hh, rh = 6.5 * mm, 9 * mm
+    hh, rh = 6.5 * mm, 9 * mm + LAYOUT["extra"]
     c.setFillColor(colors.HexColor(NAVY))
     c.rect(x, y - hh, W, hh, stroke=0, fill=1)
     text(c, x + 2 * mm, y - 4.1 * mm, "Parâmetro", 8.4, True, "#ffffff")
@@ -473,9 +473,10 @@ def day_table(c, x, y, W, days, all_rows, report, now_, h0, h1):
                 c.setFillColor(colors.HexColor(GRID_COLOR[lv]))
                 c.rect(x + lw + k * cw + 0.3 * mm, y - rh + 0.3 * mm, cw - 0.6 * mm, rh - 0.6 * mm, stroke=0, fill=1)
             tc = "#ffffff" if lv == 3 else "#1f1f1f"
-            text(c, cx, y - (4 * mm if sub else rh / 2 + 1.5 * mm), main + (" ⚠" if warn_up else ""), 10.2, True, tc, "center")
+            off_ = LAYOUT["extra"] / 2
+            text(c, cx, y - (4 * mm + off_ if sub else rh / 2 + 1.5 * mm), main + (" ⚠" if warn_up else ""), 10.2, True, tc, "center")
             if sub:
-                text(c, cx, y - 7.3 * mm, sub, 6.9, False, "#c0392b" if "até" in sub and not lv else tc, "center")
+                text(c, cx, y - 7.3 * mm - off_, sub, 6.9, False, "#c0392b" if "até" in sub and not lv else tc, "center")
         c.setStrokeColor(colors.HexColor("#dde3ea"))
         c.setLineWidth(.4)
         c.line(x, y - rh, x + W, y - rh)
@@ -927,11 +928,20 @@ def last24(report):
     return st, nc
 
 
+LAYOUT = {"extra": 0.0, "free": 0.0}
+STRETCH_UNITS = 16  # 3 linhas da comunicação (×2) + 6 linhas do quadro + 7 dias + 3 intervalos
+
+
 def build_pdf(report, start_day=None, h0=10, h1=21, now=None, criteria="smpc"):
+    """Gera o PDF em duas passagens: a primeira mede o espaço livre, a segunda distribui-o pela página."""
     set_criteria(criteria)
     try:
+        LAYOUT["extra"] = 0.0
+        _build_pdf(report, start_day, h0, h1, now)
+        LAYOUT["extra"] = max(0.0, min(LAYOUT["free"] / STRETCH_UNITS, 4.5 * mm))
         return _build_pdf(report, start_day, h0, h1, now)
     finally:
+        LAYOUT["extra"] = 0.0
         set_criteria("smpc")
 
 
@@ -1039,7 +1049,7 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
                     line = trial
             return lw_, out + [line]
         parts = [(l, *split(l, t)) for l, t in lines]
-        hgt = max(2.6 * mm + LD * sum(len(p_[2]) for p_ in parts), 11 * mm)
+        hgt = max(2.6 * mm + LD * sum(len(p_[2]) for p_ in parts), 11 * mm) + 2 * LAYOUT["extra"]
         c.setFillColor(colors.HexColor("#f5f7fa" if k % 2 == 0 else "#ffffff"))
         c.rect(M, y - hgt, W - 2 * M, hgt, stroke=0, fill=1)
         text(c, M + 2 * mm, y - hgt / 2 - 1.2 * mm, label(d, k), 9, True, NAVY)
@@ -1047,7 +1057,7 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         c.roundRect(M + dw, y - hgt + 1.6 * mm, bw, hgt - 3.2 * mm, 2 * mm, stroke=0, fill=1)
         size = 10 if len(word) < 12 else 8.6
         text(c, M + dw + bw / 2, y - hgt / 2 - 1.3 * mm, word, size, True, tc, "center")
-        yy = y - 3.4 * mm
+        yy = y - 3.4 * mm - LAYOUT["extra"]
         for l, lw_, ls in parts:
             text(c, tx, yy, l, FS, True, "#1f1f1f")
             for ln in ls:
@@ -1059,9 +1069,9 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         y -= hgt
     y = wrap(c, "Comunicação única do SMPC: qualquer alteração segue pelo mesmo canal. Emergência 112.",
              M, y - 3.2 * mm, W - 2 * M, size=7.2, leading=3 * mm, bold=True, color="#333333")
-    y -= 2 * mm
+    y -= 2 * mm + LAYOUT["extra"]
     y = day_table(c, M, y, W - 2 * M, days, all_rows, report, now, h0, h1)
-    y -= 1.5 * mm
+    y -= 1.5 * mm + LAYOUT["extra"]
 
     # Antevisão 7 dias
     week = daily(report, now, 7)
@@ -1069,7 +1079,7 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
     y -= 1.5 * mm
     if week:
         cw = (W - 2 * M) / len(week)
-        ch = 11 * mm
+        ch = 11 * mm + LAYOUT["extra"]
         for k, d in enumerate(week):
             bx = M + k * cw
             # mesma regra da comunicação: horário do evento, valor mais provável, avisos IPMA e chuva antecedente
@@ -1089,7 +1099,7 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
             c.rect(bx + 0.4 * mm, y - ch, cw - 0.8 * mm, ch, stroke=0, fill=1)
             tc = "#1f1f1f" if fill in (YELLOW, ORANGE, "#e8f5ec") else "#ffffff"
             dname = DIAS[d["date"].weekday()][:3].capitalize()
-            text(c, bx + cw / 2, y - 3.1 * mm, f"{dname} {d['date']:%d/%m}", 7.2, True, tc, "center")
+            text(c, bx + cw / 2, y - 3.1 * mm - LAYOUT["extra"] / 3, f"{dname} {d['date']:%d/%m}", 7.4, True, tc, "center")
             rain = (d.get("rain_day") or (None, None))[0]
             gust = gev if gev is not None else (d.get("gust") or (None, None))[0]
             tmax = (d.get("tmax") or (None, None))[0]
@@ -1100,11 +1110,11 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
                    if _t(t).astimezone(LISBON).date() == d["date"] and ii < len(rp) and rp[ii] is not None]
             pr = max((rp[ii] for ii in idx), default=None)
             ptxt = f" ({round(pr * 100)}%)" if pr is not None else ""
-            text(c, bx + cw / 2, y - 6.2 * mm, f"☂ {f(rain, 0)} mm{ptxt} · ≋ {f(gust)}", 6.4, False, tc, "center")
-            text(c, bx + cw / 2, y - 9.3 * mm, f"☀ {f(tmin)}–{f(tmax)} °C", 6.6, False, tc, "center")
+            text(c, bx + cw / 2, y - 6.2 * mm - LAYOUT["extra"] / 2, f"☂ {f(rain, 0)} mm{ptxt} · ≋ {f(gust)}", 6.4, False, tc, "center")
+            text(c, bx + cw / 2, y - 9.3 * mm - LAYOUT["extra"] * 2 / 3, f"☀ {f(tmin)}–{f(tmax)} °C", 6.6, False, tc, "center")
         y -= ch + 3 * mm
 
-    # Critérios do SMPC (discretos, no fim da página)
+    LAYOUT["y_end"] = y
     crit_rows = [("Proposta", "MANTER", "CONDICIONAR", "ENCERRAR", "ENCERRAR"),
                  ("Rajadas", "< 38 km/h", "38 a 60 km/h", "> 60 km/h", "> 90 km/h"),
                  ("Chuva em 1 h", "< 2 mm", "2 a 9 mm", "10 a 20 mm", "> 20 mm"),
@@ -1118,6 +1128,7 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
                  ("Trovoada", "sem aviso", "aviso amarelo", "aviso laranja", "aviso vermelho")]
     rh = 3.4 * mm
     top_ = 15 * mm + rh * len(crit_rows) + 4 * mm
+    LAYOUT["free"] = y - (top_ + 4 * mm)
     if y > top_ + 2 * mm:
         text(c, M, top_ - 1 * mm, ("Critérios do SMPC para eventos ao ar livre" if MODE["name"] == "smpc" else
                                   "Critérios: avisos IPMA") + " · basta um critério para aplicar a coluna · vale o "

@@ -101,10 +101,10 @@ class Page:
             self.header(self.title2)
 
     def section(self, s, h=25 * mm):
-        self.need(h)
-        self.y -= 1.5 * mm
+        self.need(h + 6 * mm)
+        self.y -= 6 * mm
         self.text(self.M, self.y, s, 10, True, NAVY)
-        self.y -= 4.3 * mm
+        self.y -= 5.5 * mm
         self.last_section = (s, self.y, self.page)
 
     def keep(self, h):
@@ -120,7 +120,7 @@ class Page:
         if orphan:
             self.y -= 1.5 * mm
             self.text(self.M, self.y, sec[0], 10, True, NAVY)
-            self.y -= 4.3 * mm
+            self.y -= 5.5 * mm
             self.last_section = (sec[0], self.y, self.page)
 
     def para(self, s, size=7.8, lead=3.4 * mm, x=None, w=None, bold=False, color="#1f1f1f", hl=True):
@@ -174,7 +174,7 @@ class Page:
                     yy -= lead
                 x += w
             self.y -= h
-        self.y -= 2 * mm
+        self.y -= 3.5 * mm
 
     def footer(self, page, pages=None):
         c, W, M = self.c, self.W, self.M
@@ -331,8 +331,9 @@ def warn_timeline(p, warns, now):
     p.y = y - 6 * mm
 
 
-def quick_read(p, report, items, days, now):
-    """Leitura em 30 segundos: indicadores, mensagens-chave e gráfico (meia página)."""
+def quick_read(p, report, items, days, now, title="LEITURA EM 30 SEGUNDOS", executive=False):
+    """Leitura em 30 segundos: indicadores, mensagens-chave e gráfico (meia página).
+    executive=True: versão para o relatório executivo (sem nowcast nem gráfico, menos texto)."""
     from linguagem import resumo
     c, W, M = p.c, p.W, p.M
     warns, _ = official_warnings(report)
@@ -342,7 +343,7 @@ def quick_read(p, report, items, days, now):
     # faixa de título
     c.setFillColor(colors.HexColor(NAVY))
     c.rect(M, p.y - 6.5 * mm, W - 2 * M, 6.5 * mm, stroke=0, fill=1)
-    p.text(M + 3 * mm, p.y - 4.6 * mm, "LEITURA EM 30 SEGUNDOS", 9.5, True, "#ffffff")
+    p.text(M + 3 * mm, p.y - 4.6 * mm, title, 9.5, True, "#ffffff")
     p.text(W - M - 3 * mm, p.y - 4.6 * mm, rs["titulo"], 8.5, True, "#ffd54f", "right")
     p.y -= 9 * mm
 
@@ -371,8 +372,13 @@ def quick_read(p, report, items, days, now):
         ("Previsão a verificar-se", f"{ok}/{len(nitems)}" if nitems else "—", "comparações dentro (6 h)",
          "#e8f5e9" if nitems and ok / len(nitems) >= 0.7 else "#fde7e4" if nitems else "#f1f4f8", "#1f1f1f"),
     ]
+    if executive:
+        temps = [d["tmin"][0] for d in days[:3] if d["tmin"][0] is not None] + \
+                [d["tmax"][0] for d in days[:3] if d["tmax"][0] is not None]
+        tiles = tiles[:3] + [("Temperatura · 3 dias", f"{n(min(temps))} a {n(max(temps), 0, '°C')}" if temps else "—",
+                              "mínima e máxima", "#fff4e5", "#1f1f1f"), tiles[4]]
     gap = 2 * mm
-    tw = (W - 2 * M - 5 * gap) / 6
+    tw = (W - 2 * M - (len(tiles) - 1) * gap) / len(tiles)
     th = 17 * mm
     for k, (lab, big, sub, bg, fg) in enumerate(tiles):
         x = M + k * (tw + gap)
@@ -405,7 +411,7 @@ def quick_read(p, report, items, days, now):
                      f"{n(lk.get('value'), nd, top.get('unit', ''))} ({when(lk.get('t'))}); pior cenário "
                      f"{n(wr.get('value'), nd, top.get('unit', ''))} ({when(wr.get('t'))})."))
     msgs.append(("Quando", "; ".join(crit) + "." if crit else "sem períodos críticos em terra nos próximos 3 dias."))
-    msgs.append(("Efeitos", " ".join(rs["pode"][:2])))
+    msgs.append(("Efeitos", " ".join(rs["pode"][:1 if executive else 2])))
     up = [i for i in nitems if i["status"] == "acima do previsto"]
     conf = rs["confianca"].rstrip(".")
     if nitems:
@@ -420,6 +426,9 @@ def quick_read(p, report, items, days, now):
             p.y -= 3.5 * mm
         p.y -= 0.6 * mm
 
+    if executive:
+        p.y -= 1 * mm
+        return
     # gráfico
     try:
         img = ImageReader(mini_chart(report, now, 7.4, 1.45))

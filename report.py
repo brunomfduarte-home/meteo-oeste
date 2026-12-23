@@ -276,41 +276,21 @@ def build_pdf(report, now=None):
     c.setLineWidth(1.2)
     c.line(M, y, W - M, y)
 
-    # Em resumo (linguagem simples para o executivo)
-    from linguagem import resumo
-    from reportlab.lib.utils import simpleSplit
-    all_w0, _ = official_warnings(report)
-    rs = resumo(report, days, all_w0, now)
-    lv = rs["nivel"]
-    tw = W - 2 * M - 9 * mm
-    blocks = [("O que esperar", rs["dias"]), ("O que pode acontecer", rs["pode"])]
-    lines = []
-    from realce import draw_rich, rich_lines
-    for head, items_ in blocks:
-        for j, t_ in enumerate(items_):
-            for k, ln in enumerate(rich_lines(c, t_, 8.6, tw - 40 * mm)):
-                lines.append((head if j == 0 and k == 0 else "", ln))
-    y -= 4 * mm
-    box_h = 11 * mm + 3.9 * mm * len(lines)
-    edge = LEVEL_COLOR.get(lv, "#2e7d32") if lv else "#2e7d32"
-    c.setFillColor(colors.HexColor(LEVEL_BG[lv]))
-    c.setStrokeColor(colors.HexColor(edge))
-    c.setLineWidth(1.6)
-    c.roundRect(M, y - box_h, W - 2 * M, box_h, 3 * mm, stroke=1, fill=1)
-    c.setFillColor(colors.HexColor(edge))
-    c.roundRect(M, y - box_h, 3 * mm, box_h, 1.5 * mm, stroke=0, fill=1)
-    c.setFillColor(colors.HexColor(LEVEL_FG[lv]))
-    c.setFont("DVB", 12.5)
-    c.drawString(M + 5 * mm, y - 6.5 * mm, "Em resumo · " + rs["titulo"])
-    yy = y - 12 * mm
-    for head, ln in lines:
-        if head:
-            c.setFont("DVB", 8.6)
-            c.setFillColor(colors.HexColor(NAVY))
-            c.drawString(M + 5 * mm, yy, head)
-        draw_rich(c, M + 5 * mm + 40 * mm, yy, ln, 8.6, "#1f1f1f")
-        yy -= 3.9 * mm
-    y -= box_h + 5 * mm
+    # Resumo executivo (leitura em 30 segundos): indicadores e mensagens-chave
+    from tecnico_report import quick_read
+
+    class _P:  # adaptador mínimo para desenhar o bloco do relatório técnico nesta página
+        def __init__(self):
+            self.c, self.W, self.M, self.y = c, W, M, y - 4 * mm
+
+        def text(self, x_, y_, s_, size=8, bold=False, color="#1f1f1f", align="left"):
+            c.setFont("DVB" if bold else "DV", size)
+            c.setFillColor(colors.HexColor(color))
+            {"left": c.drawString, "right": c.drawRightString, "center": c.drawCentredString}[align](x_, y_, s_)
+    pp = _P()
+    items_r = [i for i in (report.get("risk") or {}).get("items", []) if "error" not in i]
+    quick_read(pp, report, items_r, days, now, title="RESUMO EXECUTIVO", executive=True)
+    y = pp.y - 2 * mm
 
     all_w, stale_w = official_warnings(report)
     warnings = [w for w in all_w if _t(w["end"]) > now]

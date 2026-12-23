@@ -492,9 +492,21 @@ def build_pdf(report, now=None):
     fills = {}
     for i in show:
         pr = i.get("probability") or {}
-        # só a probabilidade do nível de aviso mais alto que tem probabilidade; célula na cor desse aviso
+        # probabilidade do nível de aviso mais alto que tem probabilidade (ensembles), na cor desse aviso;
+        # sem ensembles para o parâmetro, diz-se de onde vem o nível (aviso IPMA ou modelos determinísticos)
         plv = max([int(k) for k in ("1", "2", "3") if (pr.get(k) or 0) >= 0.005] + [0]) if pr else 0
-        prob = (f"{round(100 * pr[str(plv)])}% {LV_NAME[plv]}" if plv else "0%") if pr else "sem critério"
+        rank_ = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
+        off_lv = max([rank_.get(w.get("level"), 0) for w in i.get("official") or []] + [0])
+        if pr:
+            prob = f"{round(100 * pr[str(plv)])}% {LV_NAME[plv]}" if plv else "0%"
+        elif i["metric"] == "Vento médio":
+            prob = "não é critério de aviso (usa-se a rajada)"
+        elif off_lv:
+            prob, plv = f"aviso IPMA {LV_NAME[off_lv]} emitido · sem ensembles", off_lv
+        elif i.get("level"):
+            prob, plv = "modelos determinísticos · sem ensembles", i["level"]
+        else:
+            prob = "sem ensembles para este parâmetro"
         lk, wr, ex = i.get("likely") or {}, i.get("worst") or {}, i.get("extreme") or {}
         unit = i.get("unit", "").replace("/1h", "/h").replace("/6h", "")
         nd = 1 if "Chuva" in i["metric"] else 0
@@ -509,12 +521,13 @@ def build_pdf(report, now=None):
             i.get("onset") or "—"])
         lv = i.get("level", 0)
         fills[(len(rows) - 1, 1)] = (LV_FILL[lv], LV_TEXT[lv])
-        if pr and plv:
+        if plv:
             fills[(len(rows) - 1, 2)] = (LV_FILL[plv], LV_TEXT[plv])
     p.table([27 * mm, 18 * mm, 24 * mm, 36 * mm, 42 * mm, 21 * mm, W - 2 * M - 168 * mm], rows, fills=fills)
     p.para("Mais provável = mediana dos modelos e ensembles; pior cenário = o mais gravoso entre os modelos determinísticos "
            "e o percentil 90 dos ensembles. Probabilidade de aviso = percentagem dos 82 membros dos ensembles (ECMWF ENS e "
-           "NOAA GEFS) que atinge o nível de aviso IPMA indicado (o mais alto com probabilidade), na cor desse aviso.", 6.6, 2.9 * mm, color="#555555", hl=False)
+           "NOAA GEFS) que atinge o nível de aviso IPMA indicado (o mais alto com probabilidade), na cor desse aviso. Agitação "
+           "marítima e chuva em 1 h não têm ensembles: o nível vem do aviso IPMA ou dos modelos determinísticos.", 6.6, 2.9 * mm, color="#555555", hl=False)
 
     # 3. Períodos críticos e efeitos
     p.section("3. Períodos críticos e efeitos expectáveis · por dia")

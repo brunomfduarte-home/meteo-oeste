@@ -20,7 +20,7 @@ import eventos_ui
 
 # O Streamlit Cloud pode manter em memória versões antigas dos módulos depois de uma atualização do código:
 # se faltar algo recente, recarregam-se pela ordem das dependências.
-if (not hasattr(ui, "summary_table") or getattr(ui, "UI_VERSION", 0) < 2
+if (not hasattr(ui, "summary_table") or getattr(ui, "UI_VERSION", 0) < 3
         or not hasattr(report_pdf, "RESUMO_SIMPLES")):
     import importlib
     import diario

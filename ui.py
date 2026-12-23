@@ -6,7 +6,7 @@ cinzento = observado; amarelo/laranja/vermelho nas linhas de limiar = níveis de
 """
 from datetime import datetime, timedelta, timezone
 
-UI_VERSION = 2  # aumentar quando o painel precisar de funções/estilos novos deste módulo
+UI_VERSION = 3  # aumentar quando o painel precisar de funções/estilos novos deste módulo
 
 import altair as alt
 import pandas as pd
@@ -123,10 +123,25 @@ def hero(report):
         lines.append(f"<b>{_label(top)}</b>" + (f" · a partir de {top['onset']}" if top.get("onset") else "") +
                      (f" · probabilidade ≥{LEVELS[lv]}: <b>{p:.0%}</b>" if p is not None else "") +
                      f" · concordância <b>{top['agreement']['grade']}</b>")
+        off = [w for w in top.get("official") or [] if dt(w["end"]) > datetime.now(timezone.utc)]
+        if off:
+            w0 = max(off, key=lambda w: LEVELS.index(w["level"]) if w["level"] in LEVELS else 0)
+            lines.append(f"<b>Aviso IPMA {w0['level'].lower()} emitido</b> · {w0['phenomenon']} · "
+                         f"{dt(w0['start']).astimezone(LISBON):%d/%m %Hh}–{dt(w0['end']).astimezone(LISBON):%d/%m %Hh}")
+        thr = (params.METRICS.get(top["metric"]) or {}).get("thr")
+
+        def lvl_txt(k):
+            if k:
+                return f"nível {LEVELS[k].lower()} pelo valor"
+            return (f"abaixo do limiar amarelo de {_fmt(top, thr[0])}" if thr else "abaixo do limiar de aviso")
         if top.get("worst"):
             lines.append(f"<span class='worst'>🔴 Mais gravoso: {_fmt(top, top['worst']['value'])} "
-                         f"({LEVELS[top['worst']['level']]})</span> · <span class='likely'>🟢 Mais provável: "
-                         f"{_fmt(top, top['likely']['value'])} ({LEVELS[top['likely']['level']]})</span>")
+                         f"({lvl_txt(top['worst']['level'])})</span> · <span class='likely'>🟢 Mais provável: "
+                         f"{_fmt(top, top['likely']['value'])} ({lvl_txt(top['likely']['level'])})</span>")
+        if off and not top["worst"]["level"] and top["metric"] == "Agitação Marítima":
+            lines.append("<span class='small'>O aviso do IPMA tem em conta também o período da ondulação "
+                         "(ondas longas, mais energéticas) e não só a altura: por isso pode haver aviso com alturas "
+                         "abaixo do limiar.</span>")
         if (top.get("verification") or {}).get("text"):
             lines.append("Nowcast: " + top["verification"]["text"])
         comp = (events.compare(risk).get(top["metric"]) or [None])[0]
@@ -172,21 +187,28 @@ def _card(item):
         bars = "<div class='small'>Sem ensembles para este parâmetro: avaliação pelos modelos determinísticos.</div>"
     lk, wr = item.get("likely"), item.get("worst")
     show_lv = has_levels and item.get("unit") != "nível"  # na trovoada o valor já é o nível
+    LV_VAL = ["abaixo do limiar", "nível Amarelo", "nível Laranja", "nível Vermelho"]  # o que o valor atinge
     body = ""
+    off = [w for w in item.get("official") or [] if dt(w["end"]) > datetime.now(timezone.utc)]
+    if off:
+        w0 = max(off, key=lambda w: LEVELS.index(w["level"]) if w["level"] in LEVELS else 0)
+        body += (f"<div class='kv'><span>Aviso IPMA</span><b>{w0['level']} emitido</b></div>"
+                 f"<div class='small'>{dt(w0['start']).astimezone(LISBON):%d/%m %Hh}–"
+                 f"{dt(w0['end']).astimezone(LISBON):%d/%m %Hh}</div>")
     if lk:
         body += (f"<div class='kv'><span class='likely'>🟢 Mais provável</span><b class='likely'>{_fmt(item, lk['value'])}"
-                 + (f" · {LEVELS[lk['level']]}" if show_lv else "") + "</b></div>"
+                 + (f" · {LV_VAL[lk['level']]}" if show_lv else "") + "</b></div>"
                  + (f"<div class='small'>pico ~{local(lk['t'])}</div>" if lk.get("t") and lk["value"] else ""))
     if wr:
         body += (f"<div class='kv'><span class='worst'>🔴 Mais gravoso</span><b class='worst'>{_fmt(item, wr['value'])}"
-                 + (f" · {LEVELS[wr['level']]}" if show_lv else "") + f"</b></div><div class='small'>{wr['source']}</div>")
+                 + (f" · {LV_VAL[wr['level']]}" if show_lv else "") + f"</b></div><div class='small'>{wr['source']}</div>")
     if has_levels:
         a = item["agreement"]
         tgt = LEVELS[a["target"]]
         if not a["agree"] and not a["disagree"]:
             who = "Sem fontes suficientes."
         elif not a["agree"]:
-            who = f"Todas as fontes abaixo de {tgt}."
+            who = f"Todos os modelos abaixo do limiar de {tgt}" + (" (o nível vem do aviso IPMA)." if off else ".")
         elif not a["disagree"]:
             who = f"Todas as fontes indicam {tgt} ou superior."
         else:

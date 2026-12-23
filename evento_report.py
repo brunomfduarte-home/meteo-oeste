@@ -6,6 +6,7 @@
 - Antevisão a 7 dias e últimas 24 h observadas (estações IPMA) com previsto vs observado.
 - Medidas de autoproteção para a organização, ajustadas aos fenómenos previstos.
 """
+REPORTS_VERSION = "2026-12-23b"  # tem de coincidir com app.py
 import io
 import statistics
 from datetime import datetime, timedelta, timezone

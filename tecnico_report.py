@@ -115,7 +115,7 @@ class Page:
         orphan = sec and sec[1] == self.y and sec[2] == self.page
         if orphan:  # tapa o título na página atual e repete-o na seguinte
             self.c.setFillColor(colors.white)
-            self.c.rect(self.M - 1 * mm, self.y, self.W - 2 * self.M + 2 * mm, 6.5 * mm, stroke=0, fill=1)
+            self.c.rect(self.M - 1 * mm, self.y - 0.5 * mm, self.W - 2 * self.M + 2 * mm, 11.5 * mm, stroke=0, fill=1)
         self.need(self.H)
         if orphan:
             self.y -= 1.5 * mm
@@ -138,6 +138,18 @@ class Page:
                 self.need(self.H)
             draw_rich(self.c, x, self.y, ln, size, color)
             self.y -= lead
+
+    def table_height(self, widths, rows, size=7.2, lead=3.05 * mm, fills=None, head=True, bold_cols=()):
+        pad = 1.3 * mm
+        total = 0
+        for ri, row in enumerate(rows):
+            bold_row = head and ri == 0
+            cells = [simpleSplit(str(v), "DVB" if bold_row or ci == 0 else "DV", size, widths[ci] - 2 * pad)
+                     if bold_row or ci == 0 else rich_lines(self.c, str(v), size, widths[ci] - 2 * pad,
+                                                            ci in bold_cols or len((fills or {}).get((ri, ci), ())) > 2)
+                     for ci, v in enumerate(row)]
+            total += max(len(x) for x in cells) * lead + 2 * pad - 0.4 * mm
+        return total + 3.5 * mm
 
     def table(self, widths, rows, size=7.2, lead=3.05 * mm, fills=None, head=True, aligns=None, bold_cols=()):
         """rows: listas de texto; fills: {(r, c): (fundo, texto)}."""
@@ -485,7 +497,6 @@ def build_pdf(report, now=None):
     p.y -= 1 * mm
 
     # 2. Cenários
-    p.section("2. Cenário mais provável e pior cenário · próximas 72 h")
     show = [i for i in items if i["metric"] in ("Rajada", "Vento médio", "Chuva 1h", "Chuva 6h", "Trovoada",
                                                  "Tempo Quente", "Tempo Frio", "Agitação Marítima", "Nevoeiro")]
     rows = [["Parâmetro", "Nível previsto", "Probabilidade de aviso", "Mais provável", "Pior cenário"]]
@@ -521,6 +532,7 @@ def build_pdf(report, now=None):
         fills[(len(rows) - 1, 1)] = (LV_FILL[lv], LV_TEXT[lv])
         if plv:
             fills[(len(rows) - 1, 2)] = (LV_FILL[plv], LV_TEXT[plv])
+    p.section("2. Cenário mais provável e pior cenário · próximas 72 h", h=p.table_height([30 * mm, 20 * mm, 38 * mm, 44 * mm, W - 2 * M - 132 * mm], rows, fills=fills))
     p.table([30 * mm, 20 * mm, 38 * mm, 44 * mm, W - 2 * M - 132 * mm], rows, fills=fills)
     p.para("Mais provável = mediana dos modelos e ensembles; pior cenário = o mais gravoso entre os modelos determinísticos "
            "e o percentil 90 dos ensembles. Probabilidade de aviso = percentagem dos 82 membros dos ensembles (ECMWF ENS e "
@@ -528,7 +540,6 @@ def build_pdf(report, now=None):
            "marítima e chuva em 1 h não têm ensembles: o nível vem do aviso IPMA ou dos modelos determinísticos.", 6.6, 2.9 * mm, color="#555555", hl=False)
 
     # 3. Períodos críticos e efeitos
-    p.section("3. Períodos críticos e efeitos expectáveis · por dia")
     rows = [["Dia", "Rajada máx. (hora · período)", "Chuva máx. 1 h (hora · período)", "Nível IPMA", "Efeitos expectáveis"]]
     fills = {}
     for d in days[:3]:
@@ -567,6 +578,7 @@ def build_pdf(report, now=None):
                      f"{n(r['value'], 1, 'mm')} {r['when']}" if r else "sem chuva",
                      LV_NAME[lv], (lambda t_: t_[:1].upper() + t_[1:])("; ".join(eff)) + "."])
         fills[(len(rows) - 1, 3)] = (LV_FILL[lv], LV_TEXT[lv])
+    p.section("3. Períodos críticos e efeitos expectáveis · por dia", h=p.table_height([24 * mm, 46 * mm, 40 * mm, 18 * mm, W - 2 * M - 128 * mm], rows, fills=fills))
     p.table([24 * mm, 46 * mm, 40 * mm, 18 * mm, W - 2 * M - 128 * mm], rows, fills=fills,
             aligns={4: "left"})
     act = [MEDIDAS[i["metric"]] for i in sorted(items, key=lambda i: -i.get("level", 0))
@@ -576,7 +588,6 @@ def build_pdf(report, now=None):
            "sem medidas especiais; manter a vigilância e reavaliar a cada análise."), 7.8, bold=False)
 
     # 4. Modelos determinísticos
-    p.section("4. O que diz cada modelo · máximo nas próximas 72 h")
     models = ["ECMWF", "GFS", "ICON", "Météo-France"]
     rows = [["Parâmetro"] + models + ["Ensembles P50", "Ensembles P90", "Concordância"]]
     fills4 = {}
@@ -604,6 +615,7 @@ def build_pdf(report, now=None):
                     + [n((i.get("likely") or {}).get("value"), nd),
                        n((i.get("worst") or {}).get("value"), nd) if "percentil" in ((i.get("worst") or {}).get("source") or "") else "—",
                        ag.get("grade", "—") if isinstance(ag, dict) else str(ag)])
+    p.section("4. O que diz cada modelo · máximo nas próximas 72 h", h=p.table_height([34 * mm, 19 * mm, 19 * mm, 19 * mm, 22 * mm, 23 * mm, 23 * mm, W - 2 * M - 159 * mm], rows, fills=fills4))
     p.table([34 * mm, 19 * mm, 19 * mm, 19 * mm, 22 * mm, 23 * mm, 23 * mm, W - 2 * M - 159 * mm], rows, fills=fills4)
     p.para("↑ / ↓ = modelo mais de 10 % acima / abaixo da mediana dos quatro modelos (fora da concordância).",
            6.6, 2.9 * mm, color="#555555", hl=False)

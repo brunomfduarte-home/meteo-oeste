@@ -1037,17 +1037,11 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         tw = W - M - tx - 1 * mm
         FS, LD = 7.5, 3.15 * mm
 
+        from realce import draw_rich, rich_lines
+
         def split(l, t):
             lw_ = c.stringWidth(l, "DVB", FS)
-            out, line = [], ""
-            for w_ in t.split():
-                trial = (line + " " + w_).strip()
-                if c.stringWidth(trial, "DV", FS) > tw - lw_ and line:
-                    out.append(line)
-                    line = w_
-                else:
-                    line = trial
-            return lw_, out + [line]
+            return lw_, rich_lines(c, t, FS, tw - lw_)
         parts = [(l, *split(l, t)) for l, t in lines]
         hgt = max(2.6 * mm + LD * sum(len(p_[2]) for p_ in parts), 11 * mm) + 2 * LAYOUT["extra"]
         c.setFillColor(colors.HexColor("#f5f7fa" if k % 2 == 0 else "#ffffff"))
@@ -1061,7 +1055,7 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         for l, lw_, ls in parts:
             text(c, tx, yy, l, FS, True, "#1f1f1f")
             for ln in ls:
-                text(c, tx + lw_, yy, ln, FS, False, "#222222")
+                draw_rich(c, tx + lw_, yy, ln, FS, "#222222")
                 yy -= LD
         c.setStrokeColor(colors.HexColor("#d5dce5"))
         c.setLineWidth(.4)
@@ -1158,7 +1152,7 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
     c.line(M, 13 * mm, W - M, 13 * mm)
     wrap(c, "Fontes: IPMA (avisos e observações), Open-Meteo (ECMWF, GFS, ICON, Météo-France e ensembles). "
          "Limiares de vento para estruturas indicativos: prevalecem os limites do fabricante. Apoio à decisão — "
-         "os avisos oficiais são os do IPMA. Painel: meteo-oeste-smpc-obidos.streamlit.app",
+         "os avisos oficiais são os do IPMA.",
          M, 10 * mm, W - 2 * M, size=6.4, leading=2.7 * mm, color="#555555")
     c.showPage()
     c.save()

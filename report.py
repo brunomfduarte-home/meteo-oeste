@@ -269,9 +269,10 @@ def build_pdf(report, now=None):
     blocks = [("O que esperar", rs["dias"]), ("O que pode acontecer", rs["pode"]),
               ("O que propomos", [rs["propomos"]]), ("Confiança", [rs["confianca"]])]
     lines = []
+    from realce import draw_rich, rich_lines
     for head, items_ in blocks:
         for j, t_ in enumerate(items_):
-            for k, ln in enumerate(simpleSplit(t_, "DV", 8.6, tw - 40 * mm)):
+            for k, ln in enumerate(rich_lines(c, t_, 8.6, tw - 40 * mm)):
                 lines.append((head if j == 0 and k == 0 else "", ln))
     y -= 4 * mm
     box_h = 11 * mm + 3.9 * mm * len(lines)
@@ -291,9 +292,7 @@ def build_pdf(report, now=None):
             c.setFont("DVB", 8.6)
             c.setFillColor(colors.HexColor(NAVY))
             c.drawString(M + 5 * mm, yy, head)
-        c.setFont("DV", 8.6)
-        c.setFillColor(colors.HexColor("#1f1f1f"))
-        c.drawString(M + 5 * mm + 40 * mm, yy, ln)
+        draw_rich(c, M + 5 * mm + 40 * mm, yy, ln, 8.6, "#1f1f1f")
         yy -= 3.9 * mm
     y -= box_h + 5 * mm
 
@@ -554,7 +553,6 @@ def build_pdf(report, now=None):
     c.setFillColor(colors.HexColor("#666666"))
     c.drawString(M, 7.5 * mm, "Fontes: IPMA (avisos e observações) e Open-Meteo (ECMWF, GFS, ICON, Météo-France e ensembles).")
     c.drawString(M, 4.5 * mm, "Documento de apoio à decisão: os avisos oficiais são os do IPMA.")
-    c.drawRightString(W - M, 4.5 * mm, "meteo-oeste-smpc-obidos.streamlit.app")
     c.showPage()
     c.save()
     return buf.getvalue()

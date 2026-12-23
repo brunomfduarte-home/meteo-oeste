@@ -214,27 +214,41 @@ def setting(key):
         return ""
 
 
+REPORTS_VERSION = "2026-12-23b"  # mudar sempre que os relatórios mudam
+
+
+def _fresh(*mods):
+    """Recarrega módulos de relatório que estejam numa versão antiga em memória (Streamlit Cloud)."""
+    import importlib
+    for m in mods:
+        if getattr(m, "REPORTS_VERSION", None) != REPORTS_VERSION:
+            importlib.reload(m)
+
+
 @st.cache_data(show_spinner="A preparar o relatório para eventos…", max_entries=4)
-def event_pdf(generated_at, payload):
+def event_pdf(generated_at, payload, version=None):
     """PDF para organizadores de eventos ao ar livre, gerado uma vez por análise."""
     import importlib
     import evento_report
-    if not hasattr(evento_report, "grid_level"):  # versão antiga em memória
-        importlib.reload(evento_report)
+    import realce, linguagem
+    _fresh(realce, linguagem, evento_report)
     return evento_report.build_pdf(json.loads(payload))
 
 
 @st.cache_data(show_spinner="A preparar o relatório técnico…", max_entries=4)
-def technical_pdf(generated_at, payload):
-    """PDF técnico (2 páginas), gerado uma vez por análise."""
-    import tecnico_report
+def technical_pdf(generated_at, payload, version=None):
+    """PDF técnico, gerado uma vez por análise."""
+    import realce, linguagem, tecnico_report
+    _fresh(realce, linguagem, report_pdf, tecnico_report)
     return tecnico_report.build_pdf(json.loads(payload))
 
 
 @st.fragment(run_every="5m")
 @st.cache_data(show_spinner="A preparar o relatório…", max_entries=4)
-def executive_pdf(generated_at, payload):
+def executive_pdf(generated_at, payload, version=None):
     """PDF do relatório executivo, gerado uma vez por análise."""
+    import realce, linguagem, tecnico_report
+    _fresh(realce, linguagem, tecnico_report, report_pdf)
     return report_pdf.build_pdf(json.loads(payload))
 
 
@@ -296,7 +310,7 @@ def panel():
     col_exec, col_event, col_tec = st.columns(3)
     with col_exec:
         try:
-            pdf = executive_pdf(report["generatedAt"], json.dumps(report, default=str))
+            pdf = executive_pdf(report["generatedAt"], json.dumps(report, default=str), REPORTS_VERSION)
             st.download_button("Relatório executivo (PDF)", pdf,
                                f"relatorio-meteorologico-obidos-{stamp}.pdf",
                                mime="application/pdf", key="pdf_exec", type="primary",
@@ -308,7 +322,7 @@ def panel():
             st.caption(f"Relatório executivo indisponível nesta análise ({type(error).__name__}).")
     with col_event:
         try:
-            pdf_ev = event_pdf(report["generatedAt"], json.dumps(report, default=str))
+            pdf_ev = event_pdf(report["generatedAt"], json.dumps(report, default=str), REPORTS_VERSION)
             st.download_button("Eventos ao ar livre (PDF)", pdf_ev,
                                f"eventos-ar-livre-obidos-{stamp}.pdf",
                                mime="application/pdf", key="pdf_evento", type="primary",
@@ -320,7 +334,7 @@ def panel():
             st.caption(f"Relatório para eventos indisponível nesta análise ({type(error).__name__}).")
     with col_tec:
         try:
-            pdf_tec = technical_pdf(report["generatedAt"], json.dumps(report, default=str))
+            pdf_tec = technical_pdf(report["generatedAt"], json.dumps(report, default=str), REPORTS_VERSION)
             st.download_button("Relatório técnico (PDF)", pdf_tec,
                                f"relatorio-tecnico-obidos-{stamp}.pdf",
                                mime="application/pdf", key="pdf_tecnico", type="primary",

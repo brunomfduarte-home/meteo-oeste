@@ -283,7 +283,7 @@ jobs:
         env:
           FOGO_URL: ${{ vars.SMPC_FOGO_URL || 'https://perigo-incendio-smpc-obidos.streamlit.app/' }}
         run: |
-          pip install -q playwright
+          pip install -q playwright pypdf
           python -m playwright install --with-deps chromium > /dev/null
           python .github/scripts/acordar_painel.py "https://meteo-oeste-smpc-obidos.streamlit.app/" \
             "Relatório executivo" "Eventos ao ar livre" "Relatório técnico"

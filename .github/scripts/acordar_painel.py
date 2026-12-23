@@ -42,10 +42,39 @@ def click_wake(page):
     return False
 
 
+PDF_MARKS = {  # botão → texto que só existe na versão atual de cada relatório
+    "Relatório executivo (PDF)": "RESUMO EXECUTIVO",
+    "Eventos ao ar livre (PDF)": "Dia a dia · 10h–21h",
+    "Relatório técnico (PDF)": "LEITURA EM 30 SEGUNDOS",
+}
+
+
+def check_pdfs(page):
+    """Descarrega os PDFs dos botões e confirma que são a versão publicada (não uma cópia antiga em memória)."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        return
+    import io
+    for label, mark in PDF_MARKS.items():
+        try:
+            for frame in page.frames:
+                loc = frame.get_by_text(label)
+                if loc.count():
+                    with page.expect_download(timeout=120_000) as dl:
+                        loc.first.click()
+                    data = open(dl.value.path(), "rb").read()
+                    text = "".join(pg.extract_text() or "" for pg in PdfReader(io.BytesIO(data)).pages[:1])
+                    print(f"  PDF {'✓ atual' if mark in text else '✗ VERSÃO ANTIGA'} · {label}")
+                    break
+        except Exception as error:  # noqa: BLE001
+            print(f"  PDF ? · {label} ({type(error).__name__})")
+
+
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page = browser.new_page(viewport={"width": 1280, "height": 900}, accept_downloads=True)
         page.goto(URL, wait_until="domcontentloaded", timeout=90_000)
         woke = False
         start = time.time()
@@ -61,6 +90,7 @@ def main():
                     txt = page_text(page)
                     for x in expect:
                         print(f"  {'✓' if x in txt else '✗ FALTA'} {x}")
+                    check_pdfs(page)
                 browser.close()
                 return
             time.sleep(5)

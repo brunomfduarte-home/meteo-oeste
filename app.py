@@ -16,6 +16,7 @@ import report as report_pdf
 import official as official_mod
 import params
 import ui
+import eventos_ui
 
 # O Streamlit Cloud pode manter em memória versões antigas dos módulos depois de uma atualização do código:
 # se faltar algo recente, recarregam-se pela ordem das dependências.
@@ -304,11 +305,21 @@ def panel():
                                f"eventos-ar-livre-obidos-{stamp}.pdf",
                                mime="application/pdf", key="pdf_evento", type="primary",
                                icon=":material/festival:", width="stretch",
-                               help="Uma página para organizadores: 3 dias das 10h às 21h em faixas de intensidade "
-                                    "(chuva com probabilidade, vento com direção, temperatura, trovoada), picos, "
-                                    "avisos IPMA, antevisão a 7 dias, últimas 24 h e medidas de autoproteção.")
+                               help="Uma página para organizadores: comunicação do SMPC (manter / condicionar / encerrar) "
+                                    "com risco, período crítico, efeitos e o que fazer; detalhe hora a hora das 10h às "
+                                    "21h e antevisão a 7 dias, segundo a grelha do SMPC.")
         except Exception as error:  # noqa: BLE001
             st.caption(f"Relatório para eventos indisponível nesta análise ({type(error).__name__}).")
+    def events_summary():
+        try:
+            if not hasattr(eventos_ui.ev, "set_criteria"):  # módulo antigo em memória no Streamlit Cloud
+                import importlib
+                importlib.reload(eventos_ui.ev)
+            eventos_ui.summary(report)
+        except Exception as error:  # noqa: BLE001 - o resumo não pode parar o painel
+            st.caption(f"Resumo para eventos indisponível nesta análise ({type(error).__name__}).")
+    st.subheader("🎪 Eventos ao ar livre · quando emitir o relatório")
+    events_summary()
     ui.hero(report)
     active = ui.official(report)
     ui.watch_banner(report)
@@ -489,6 +500,9 @@ def panel():
 
     for tab, audience in [(public, "população"), (events, "eventos")]:
         with tab:
+            if audience == "eventos":
+                events_summary()
+                st.divider()
             channel_message(audience)
             st.subheader("Picos previstos para as próximas 24 horas")
             options = [r for r in short if r["window"] == "0–24 h" and "value" in r and r["level"] > 0

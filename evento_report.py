@@ -542,6 +542,26 @@ GRID = {  # limites inferiores de amarelo, laranja e vermelho
     "heat": (31, 36, 41),      # °C (máxima)
 }
 COLD = (3, -4, -7)              # °C (mínima): amarelo ≤ 3, laranja ≤ −4, vermelho ≤ −7 (< −6)
+# Critérios alternativos: só os avisos do IPMA (distrito de Leiria), para comparação
+CRITERIA = {
+    "smpc": dict(grid=dict(GRID), cold=COLD, off={0: 0, 1: 2, 2: 3, 3: 3}, storm_forecast=1, extras=True,
+                 name="Grelha SMPC"),
+    "ipma": dict(grid={"gust": (70, 91, 131), "rain": (10, 21, 41), "rain6": (30, 41, 61), "heat": (31, 36, 41)},
+                 cold=(-1, -4, -7), off={0: 0, 1: 1, 2: 2, 3: 3}, storm_forecast=0, extras=False,
+                 name="Avisos IPMA"),
+}
+MODE = {"name": "smpc"}
+
+
+def set_criteria(name):
+    """Muda os limiares em uso ("smpc" ou "ipma")."""
+    global COLD
+    cfg = CRITERIA[name]
+    GRID.clear()
+    GRID.update(cfg["grid"])
+    COLD = cfg["cold"]
+    MODE["name"] = name
+    return cfg
 
 
 def grid_level(field, v):
@@ -653,15 +673,15 @@ def decision(rows, warn, antecedent=None):
     hz = []  # (nível, chave, valor, período)
 
     gmax = max([g(r) for r in rows] + [0])
-    lv = max(grid_level("gust", gmax), {0: 0, 1: 2, 2: 3, 3: 3}[off.get("gust", 0)])
+    lv = max(grid_level("gust", gmax), CRITERIA[MODE["name"]]["off"][off.get("gust", 0)])
     if lv:
         lo = GRID["gust"][lv - 1] if grid_level("gust", gmax) == lv else GRID["gust"][0]
         hz.append((lv, "gust", f"até {f(gmax)}", _window(rows, lambda r: g(r) >= min(lo, gmax))))
 
     rmax = max([rn(r) for r in rows] + [0])
-    lv = max(grid_level("rain", rmax), {0: 0, 1: 2, 2: 3, 3: 3}[off.get("rain", 0)])
+    lv = max(grid_level("rain", rmax), CRITERIA[MODE["name"]]["off"][off.get("rain", 0)])
     worst = [r for r in rows if (r.get("rain_max") or 0) >= GRID["rain"][1] and (r.get("rain_prob") or 0) >= 0.3]
-    if worst and lv < 1:  # cenário gravoso chega ao laranja com probabilidade ≥ 30 %: pelo menos amarelo
+    if worst and lv < 1 and CRITERIA[MODE["name"]]["extras"]:  # cenário gravoso chega ao laranja com probabilidade ≥ 30 %: pelo menos amarelo
         lv = 1
     if lv:
         lo = GRID["rain"][lv - 1] if grid_level("rain", rmax) == lv else GRID["rain"][0]
@@ -671,14 +691,14 @@ def decision(rows, warn, antecedent=None):
     sums = [(i, sum(rn(x) for x in rows[i:i + 6])) for i in range(len(rows))]
     i6, r6 = max(sums, key=lambda z: z[1]) if sums else (0, 0)
     lv = grid_level("rain6", r6)
-    wet = antecedent is not None and antecedent >= 30
+    wet = antecedent is not None and antecedent >= 30 and CRITERIA[MODE["name"]]["extras"]
     if lv and wet:
         lv = min(3, lv + 1)  # terreno encharcado: sobe um nível
     if lv:
         hz.append((lv, "rain6", f(r6), f"{rows[i6]['h']}h–{rows[min(i6 + 5, len(rows) - 1)]['h'] + 1}h"))
 
     st = [r for r in rows if r.get("storm")]
-    lv = max(1 if st else 0, {0: 0, 1: 2, 2: 3, 3: 3}[off.get("storm", 0)])
+    lv = max(CRITERIA[MODE["name"]]["storm_forecast"] if st else 0, CRITERIA[MODE["name"]]["off"][off.get("storm", 0)])
     if lv:
         hz.append((lv, "storm", None, _window(rows, lambda r: r.get("storm")) or "todo o horário do evento"))
 
@@ -735,7 +755,15 @@ def last24(report):
     return st, nc
 
 
-def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
+def build_pdf(report, start_day=None, h0=10, h1=21, now=None, criteria="smpc"):
+    set_criteria(criteria)
+    try:
+        return _build_pdf(report, start_day, h0, h1, now)
+    finally:
+        set_criteria("smpc")
+
+
+def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
     _fonts()
     now = now or datetime.now(UTC)
     start_day = start_day or now.astimezone(LISBON).date()
@@ -761,7 +789,8 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
     text(c, W - M, H - M - 12 * mm, "Concelho de Óbidos", 8, False, "#444444", "right")
     y = H - M - lh - 6.5 * mm
     text(c, M, y, "EVENTOS AO AR LIVRE", 17, True, NAVY)
-    text(c, M + 78 * mm, y + 0.5 * mm, f"· previsão para a organização, {h0}h–{h1}h, 3 dias + 7 dias", 9, False, "#444444")
+    text(c, M + 78 * mm, y + 0.5 * mm, (f"· previsão para a organização, {h0}h–{h1}h, 3 dias + 7 dias" if MODE["name"] == "smpc"
+          else f"· organização, {h0}h–{h1}h · critério: só avisos IPMA"), 9, False, "#444444")
     y -= 2.5 * mm
     c.setStrokeColor(colors.HexColor(NAVY))
     c.setLineWidth(1.2)
@@ -855,9 +884,13 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         c.setLineWidth(.4)
         c.line(M, y - hgt, W - M, y - hgt)
         y -= hgt
-    y = wrap(c, "Grelha SMPC: verde manter · amarelo condicionar · laranja e vermelho encerrar (rajadas 38/61/91 km/h · chuva "
-             "2/10/21 mm em 1 h e 10/30/41 mm em 6 h · trovoada). Vale o limite do fabricante se for mais baixo; medir o vento no "
-             "local. Comunicação única do SMPC; alterações pelo mesmo canal. Emergência 112.",
+    rule = ("Grelha SMPC: verde manter · amarelo condicionar · laranja e vermelho encerrar (rajadas 38/61/91 km/h · chuva "
+            "2/10/21 mm em 1 h e 10/30/41 mm em 6 h · trovoada). Vale o limite do fabricante se for mais baixo; medir o vento no "
+            "local. Comunicação única do SMPC; alterações pelo mesmo canal. Emergência 112.") if MODE["name"] == "smpc" else (
+            "Critério: só avisos IPMA (distrito de Leiria) · sem aviso manter · amarelo condicionar · laranja e vermelho "
+            "encerrar (rajadas 70/91/130 km/h · chuva 10/21/40 mm em 1 h e 30/41/60 mm em 6 h · trovoada com aviso). "
+            "Comunicação única do SMPC; alterações pelo mesmo canal. Emergência 112.")
+    y = wrap(c, rule,
              M, y - 3.2 * mm, W - 2 * M, size=7, leading=3 * mm, bold=True, color="#333333")
     y -= 2 * mm
     text(c, M, y, "Detalhe hora a hora (para consulta)", 9, True, NAVY)
@@ -868,31 +901,29 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         y, peaks, warn = day_grid(c, M, y, W - 2 * M, d, k, rows, report, now)
         y -= 1.4 * mm
 
-    y = wrap(c, "Cores da grelha SMPC. Chuva: mm/h e probabilidade. Vento: seta para onde sopra. ⚡ trovoada. Esbatido = horas passadas.", M, y, W - 2 * M, size=6.4, leading=2.7 * mm, color="#555555")
+    y = wrap(c, ("Cores da grelha SMPC." if MODE["name"] == "smpc" else "Cores = níveis de aviso IPMA.") + " Chuva: mm/h e probabilidade. Vento: seta para onde sopra. ⚡ trovoada. Esbatido = horas passadas.", M, y, W - 2 * M, size=6.4, leading=2.7 * mm, color="#555555")
     y -= 1.6 * mm
 
     # Antevisão 7 dias
     week = daily(report, now, 7)
-    text(c, M, y, "Antevisão a 7 dias", 9, True, NAVY)
+    text(c, M, y, f"Antevisão a 7 dias · proposta para o horário do evento ({h0}h–{h1}h)", 9, True, NAVY)
     y -= 1.5 * mm
     if week:
         cw = (W - 2 * M) / len(week)
         ch = 11 * mm
         for k, d in enumerate(week):
             bx = M + k * cw
-            lv = max(grid_level("gust", round((d.get("gust") or (None, 0))[1] or 0)),
-                     grid_level("rain", round((d.get("rain1") or (None, 0))[1] or 0, 1)), 0)
-            off = 0
-            for w in official_warnings(report)[0]:
-                try:
-                    ws, we = _t(w["start"]).astimezone(LISBON).date(), _t(w["end"]).astimezone(LISBON).date()
-                except (KeyError, TypeError, ValueError):
-                    continue
-                ph = (w.get("phenomenon") or "").lower()
-                if ws <= d["date"] <= we and "agita" not in ph:
-                    il = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}.get(w.get("level"), 0)
-                    off = max(off, il if ("quente" in ph or "frio" in ph) else {0: 0, 1: 2, 2: 3, 3: 3}[il])
-            lv = max(lv, off)
+            # mesma regra da comunicação: horário do evento, valor mais provável, avisos IPMA e chuva antecedente
+            ev = [r for r in hourly(report, d["date"], h0, h1) if r.get("gust") is not None or r.get("rain") is not None]
+            if d["date"] == now.astimezone(LISBON).date():
+                ev = [r for r in ev if r["h"] >= now.astimezone(LISBON).hour] or ev
+            if ev:
+                lv = decision(ev, warnings_for(report, d["date"]), antecedent_rain(report, d["date"], ev[0]["h"]))["level"]
+                gev = max((r.get("gust") or 0) for r in ev)
+            else:  # para lá do meteograma: valores diários mais prováveis
+                lv = max(grid_level("gust", round((d.get("gust") or (0, None))[0] or 0)),
+                         grid_level("rain", round((d.get("rain1") or (0, None))[0] or 0, 1)))
+                gev = None
             fill = {0: "#e8f5ec", 1: YELLOW, 2: ORANGE, 3: RED}[lv]
             tc_ = on(fill)
             c.setFillColor(colors.HexColor(fill))
@@ -901,7 +932,7 @@ def build_pdf(report, start_day=None, h0=10, h1=21, now=None):
             dname = DIAS[d["date"].weekday()][:3].capitalize()
             text(c, bx + cw / 2, y - 3.1 * mm, f"{dname} {d['date']:%d/%m}", 7.2, True, tc, "center")
             rain = (d.get("rain_day") or (None, None))[0]
-            gust = (d.get("gust") or (None, None))[0]
+            gust = gev if gev is not None else (d.get("gust") or (None, None))[0]
             tmax = (d.get("tmax") or (None, None))[0]
             tmin = (d.get("tmin") or (None, None))[0]
             mg = report.get("meteogram") or {}

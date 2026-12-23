@@ -1021,7 +1021,7 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
     c.rect(M, y - 6.2 * mm, W - 2 * M, 6.2 * mm, stroke=0, fill=1)
     text(c, M + 2.5 * mm, y - 4.3 * mm, f"COMUNICAÇÃO DO SMPC À ORGANIZAÇÃO · eventos ao ar livre, {h0}h–{h1}h", 9.2, True, "#ffffff")
     y -= 6.2 * mm
-    dw, bw = 30 * mm, 33 * mm
+    dw, bw = 34 * mm, 33 * mm
     for k, (d, rows) in enumerate(zip(days, all_rows)):
         live = [r for r in rows if not (d == now_l.date() and r["h"] < now_l.hour)] or rows
         dec = decision(live, warnings_for(report, d), antecedent_rain(report, d, live[0]["h"] if live else h0))
@@ -1030,7 +1030,7 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
                  ("Possíveis efeitos: ", dec["effects"]), ("O que fazer: ", " ".join(dec["actions"]))]
         tx = M + dw + bw + 3 * mm
         tw = W - M - tx - 1 * mm
-        FS, LD = 7.5, 3.15 * mm
+        FS, LD = 8.4, 3.6 * mm
 
         from realce import draw_rich, rich_lines
 
@@ -1041,7 +1041,7 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         hgt = max(2.6 * mm + LD * sum(len(p_[2]) for p_ in parts), 11 * mm) + 2 * LAYOUT["extra"]
         c.setFillColor(colors.HexColor("#f5f7fa" if k % 2 == 0 else "#ffffff"))
         c.rect(M, y - hgt, W - 2 * M, hgt, stroke=0, fill=1)
-        text(c, M + 2 * mm, y - hgt / 2 - 1.2 * mm, label(d, k), 9, True, NAVY)
+        text(c, M + 2 * mm, y - hgt / 2 - 1.4 * mm, label(d, k), 10.5, True, NAVY)
         c.setFillColor(colors.HexColor(col))
         c.roundRect(M + dw, y - hgt + 1.6 * mm, bw, hgt - 3.2 * mm, 2 * mm, stroke=0, fill=1)
         size = 10 if len(word) < 12 else 8.6

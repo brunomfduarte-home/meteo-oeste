@@ -118,14 +118,14 @@ class Page:
             draw_rich(self.c, x, self.y, ln, size, color)
             self.y -= lead
 
-    def table(self, widths, rows, size=7.2, lead=3.05 * mm, fills=None, head=True, aligns=None):
+    def table(self, widths, rows, size=7.2, lead=3.05 * mm, fills=None, head=True, aligns=None, bold_cols=()):
         """rows: listas de texto; fills: {(r, c): (fundo, texto)}."""
         c, M = self.c, self.M
         pad = 1.3 * mm
         for ri, row in enumerate(rows):
             bold_row = head and ri == 0
             cells = [simpleSplit(str(v), "DVB" if bold_row or ci == 0 else "DV", size, widths[ci] - 2 * pad)
-                     if bold_row or ci == 0 else rich_lines(c, str(v), size, widths[ci] - 2 * pad)
+                     if bold_row or ci == 0 else rich_lines(c, str(v), size, widths[ci] - 2 * pad, ci in bold_cols)
                      for ci, v in enumerate(row)]
             h = max(len(x) for x in cells) * lead + 2 * pad - 0.4 * mm
             if self.y - h < 16 * mm:
@@ -393,12 +393,14 @@ def build_pdf(report, now=None):
     p.section("2. Cenário mais provável e pior cenário · próximas 72 h")
     show = [i for i in items if i["metric"] in ("Rajada", "Vento médio", "Chuva 1h", "Chuva 6h", "Trovoada",
                                                  "Tempo Quente", "Tempo Frio", "Agitação Marítima", "Nevoeiro")]
-    rows = [["Parâmetro", "Nível previsto", "Probabilidade de aviso amarelo · laranja · vermelho", "Mais provável",
-             "Pior cenário", "Membro extremo", "Concordância", "Início"]]
+    rows = [["Parâmetro", "Nível previsto", "Probabilidade de aviso", "Mais provável",
+             "Pior cenário", "Concordância", "Início"]]
     fills = {}
     for i in show:
         pr = i.get("probability") or {}
-        prob = " · ".join(f"{round(100 * (pr.get(k) or 0))}%" for k in ("1", "2", "3")) if pr else "sem critério"
+        # só a probabilidade do nível de aviso mais alto que tem probabilidade; célula na cor desse aviso
+        plv = max([int(k) for k in ("1", "2", "3") if (pr.get(k) or 0) >= 0.005] + [0]) if pr else 0
+        prob = (f"{round(100 * pr[str(plv)])}% {LV_NAME[plv]}" if plv else "0%") if pr else "sem critério"
         lk, wr, ex = i.get("likely") or {}, i.get("worst") or {}, i.get("extreme") or {}
         unit = i.get("unit", "").replace("/1h", "/h").replace("/6h", "")
         nd = 1 if "Chuva" in i["metric"] else 0
@@ -409,16 +411,16 @@ def build_pdf(report, now=None):
             f"{n(lk.get('value'), nd, unit)}" + (f" · {when(lk.get('t'))}" if lk.get("t") else ""),
             f"{n(wr.get('value'), nd, unit)}" + (f" · {when(wr.get('t'))}" if wr.get("t") else "")
             + (f" ({wr['source'].split(' (')[0]})" if wr.get("source") else ""),
-            n(ex.get("value"), nd, unit) if ex else "—",
             ag.get("grade", "—") if isinstance(ag, dict) else str(ag),
             i.get("onset") or "—"])
         lv = i.get("level", 0)
         fills[(len(rows) - 1, 1)] = (LV_FILL[lv], LV_TEXT[lv])
-    p.table([25 * mm, 16 * mm, 29 * mm, 30 * mm, 35 * mm, 17 * mm, 21 * mm, W - 2 * M - 173 * mm], rows, fills=fills)
+        if pr and plv:
+            fills[(len(rows) - 1, 2)] = (LV_FILL[plv], LV_TEXT[plv])
+    p.table([27 * mm, 18 * mm, 24 * mm, 36 * mm, 42 * mm, 21 * mm, W - 2 * M - 168 * mm], rows, fills=fills)
     p.para("Mais provável = mediana dos modelos e ensembles; pior cenário = o mais gravoso entre os modelos determinísticos "
-           "e o percentil 90 dos ensembles; membro extremo = o membro mais gravoso dos 82 membros (ECMWF ENS e NOAA GEFS). "
-           "Probabilidade de aviso = percentagem dos membros dos ensembles que atinge o nível amarelo, laranja ou "
-           "vermelho do IPMA.", 6.6, 2.9 * mm, color="#555555", hl=False)
+           "e o percentil 90 dos ensembles. Probabilidade de aviso = percentagem dos 82 membros dos ensembles (ECMWF ENS e "
+           "NOAA GEFS) que atinge o nível de aviso IPMA indicado (o mais alto com probabilidade), na cor desse aviso.", 6.6, 2.9 * mm, color="#555555", hl=False)
 
     # 3. Períodos críticos e efeitos
     p.section("3. Períodos críticos e efeitos expectáveis · por dia")
@@ -489,9 +491,9 @@ def build_pdf(report, now=None):
 
 
     # 5. Gráfico 72 h
-    p.section("5. Evolução · observado nas últimas 24 h (azul) e previsão a 72 h (verde e vermelho)")
+    p.section("5. Evolução nas próximas 72 h · mais provável (verde) e pior cenário (vermelho)")
     try:
-        img = ImageReader(_chart(report, now, obs=True))
+        img = ImageReader(_chart(report, now))
         iw, ih = img.getSize()
         w = W - 2 * M
         h = w * ih / iw
@@ -520,8 +522,8 @@ def build_pdf(report, now=None):
                          i["label"], n(i.get("observed"), nd, unit), n(i.get("forecast"), nd, unit),
                          (("+" if (i.get("diff") or 0) > 0 else "") + n(i.get("diff"), nd)), lab,
                          i.get("closest") or "—"])
-            fills[(len(rows) - 1, 5)] = ("#ffffff", col)
-        p.table([46 * mm, 36 * mm, 20 * mm, 20 * mm, 18 * mm, 26 * mm, W - 2 * M - 166 * mm], rows, fills=fills)
+            fills[(len(rows) - 1, 5)] = ({"#2e7d32": "#e8f5e9", "#c0392b": "#fde7e4", "#1f5fa8": "#e3eefb"}.get(col, "#ffffff"), col)
+        p.table([46 * mm, 36 * mm, 20 * mm, 20 * mm, 18 * mm, 26 * mm, W - 2 * M - 166 * mm], rows, fills=fills, bold_cols={5})
     for m in nc.get("missing") or []:
         p.para(f"• {m['metric']}: {m['note']}", 7, 3.1 * mm, color="#555555")
 

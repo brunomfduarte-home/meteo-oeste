@@ -280,7 +280,7 @@ def build_pdf(report, now=None):
     from linguagem import resumo
     from reportlab.lib.utils import simpleSplit
     all_w0, _ = official_warnings(report)
-    rs = resumo(report, days, all_w0, now, com_avisos=False)
+    rs = resumo(report, days, all_w0, now)
     lv = rs["nivel"]
     tw = W - 2 * M - 9 * mm
     blocks = [("O que esperar", rs["dias"]), ("O que pode acontecer", rs["pode"]),
@@ -313,30 +313,8 @@ def build_pdf(report, now=None):
         yy -= 3.9 * mm
     y -= box_h + 5 * mm
 
-    # Avisos IPMA em vigor (distrito de Leiria), ao estilo do IPMA
-    from realce import warning_card
     all_w, stale_w = official_warnings(report)
     warnings = [w for w in all_w if _t(w["end"]) > now]
-    rank = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
-    c.setFont("DVB", 9.5)
-    c.setFillColor(colors.HexColor(NAVY))
-    c.drawString(M, y, "Avisos IPMA · distrito de Leiria")
-    y -= 2.5 * mm
-    if not warnings:
-        c.setFont("DV", 8.5)
-        c.setFillColor(colors.HexColor("#333333"))
-        c.drawString(M + 2 * mm, y - 2.5 * mm, "Sem avisos em vigor ou previstos.")
-        y -= 5 * mm
-    many = len(warnings) > 2
-    for w in sorted(warnings, key=lambda w: (-rank.get(w["level"], 0), w["start"]))[:4]:
-        marine = "agita" in w["phenomenon"].lower()
-        y = warning_card(c, M, y, W - 2 * M, w, LISBON, desc_lines=(0 if marine else 1) if many else 2, size=7.2)
-    if stale_w:
-        c.setFont("DV", 7.6)
-        c.setFillColor(colors.HexColor("#b03a2e"))
-        c.drawString(M + 2 * mm, y - 1 * mm, "IPMA indisponível nesta análise: últimos avisos conhecidos — confirme em ipma.pt")
-        y -= 4 * mm
-    y -= 3 * mm
 
     # Quadro dia a dia
     c.setFont("DVB", 9.5)

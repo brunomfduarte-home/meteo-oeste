@@ -66,19 +66,69 @@ def chuva(mm):
             else "chuva muito forte")
 
 
-def dia_simples(d, idx=None):
-    """Uma frase por dia: «Quinta 24: sem chuva, vento moderado (rajadas até 30 km/h), 7 a 16 °C.»"""
-    nome = d["label"] if d["label"] in ("Hoje", "Amanhã") else DIAS[d["date"].weekday()].capitalize()
-    rain = d["rain_day"][0]
-    g = d["gust"][0]
-    bits = [chuva(rain) + (f" ({_n(rain)} mm)" if rain and rain >= 0.5 else "")]
-    if g is not None:
-        bits.append(f"{vento(g)} (rajadas até {_n(g)} km/h)")
+def _prob_chuva(report, day):
+    """Probabilidade de chover (≥ 0,2 mm/h) nesse dia: máximo horário dos ensembles."""
+    from diario import _t
+    from smpc_meteo import LISBON
+    mg = report.get("meteogram") or {}
+    rp = (mg.get("rain_probability") or {}).get("0.2") or []
+    vals = [rp[i] for i, t in enumerate(mg.get("times") or [])
+            if i < len(rp) and rp[i] is not None and _t(t).astimezone(LISBON).date() == day]
+    return max(vals) if vals else None
+
+
+def _prob_aviso(report, metric, k):
+    """Probabilidade (ensembles) de atingir o amarelo no segmento de 24 h do dia k (0, 1, 2)."""
+    for i in (report.get("risk") or {}).get("items", []):
+        if i.get("metric") == metric:
+            seg = (i.get("segments") or {}).get(["0–24 h", "24–48 h", "48–72 h"][min(k, 2)]) or {}
+            return seg.get("1")
+    return None
+
+
+def dia_simples(d, report=None, now=None, k=0):
+    """Um dia em poucas palavras, com picos, intensidade, probabilidade e confiança.
+    Ex.: «Sex 25/12 · seco (prob. chuva 5%) · vento moderado, pico 34 km/h às 13h · 7–16 °C · confiança alta»"""
+    nome = d["label"] if d["label"] in ("Hoje", "Amanhã") else DIAS[d["date"].weekday()].capitalize()[:3]
+    out = [f"{nome} {d['date']:%d/%m}"]
+    rows, pk = [], {}
+    if report is not None:
+        try:
+            from evento_report import hourly, peak
+            from smpc_meteo import LISBON
+            h0 = now.astimezone(LISBON).hour if now and d["date"] == now.astimezone(LISBON).date() else 0
+            rows = [r for r in hourly(report, d["date"], h0, 23) if r.get("gust") is not None]
+            pk["gust"] = peak(rows, "gust", 0.05, "km/h")
+            pk["rain"] = peak(rows, "rain", 0.1, "mm/h", 1, ratio=0.6)
+        except Exception:  # noqa: BLE001
+            pass
+    rain = d["rain_day"][0] or 0
+    pr = _prob_chuva(report, d["date"]) if report is not None else None
+    ptxt = f"prob. {round(pr * 100)}%" if pr is not None else ""
+    if rain < 0.5:
+        out.append("seco" + (f" ({ptxt.replace('prob.', 'prob. chuva')})" if ptxt and pr >= 0.1 else ""))
+    else:
+        r = pk.get("rain")
+        hrs = f", mais forte {r['from']}h–{r['to']}h" if r else ""
+        out.append(f"{chuva(rain)} {_n(rain)} mm{hrs}" + (f" ({ptxt})" if ptxt else ""))
+    g = pk.get("gust")
+    gv = g["value"] if g else d["gust"][0]
+    if gv is not None:
+        t = f"{vento(gv)}, pico {_n(gv)} km/h"
+        if g:
+            t += f" às {g['at']}h" if gv < 50 else f" {g['from']}h–{g['to']}h"
+        pa = _prob_aviso(report, "Rajada", k) if report is not None else None
+        if pa:
+            t += f" (prob. aviso amarelo {round(pa * 100)}%)"
+        out.append(t)
     if d["tmin"][0] is not None and d["tmax"][0] is not None:
-        bits.append(f"{_n(d['tmin'][0])} a {_n(d['tmax'][0])} °C")
+        a_, b_ = _n(d['tmin'][0]), _n(d['tmax'][0])
+        out.append(f"{a_} °C" if a_ == b_ else f"{a_}–{b_} °C")
     if d.get("storm"):
-        bits.append("possível trovoada")
-    return f"{nome} {d['date']:%d/%m}: " + ", ".join(bits) + "."
+        out.append("possível trovoada")
+    if d.get("confidence"):
+        out.append(f"confiança {d['confidence']}")
+    return " · ".join(out)
 
 
 def resumo(report, days, warnings, now):
@@ -102,11 +152,11 @@ def resumo(report, days, warnings, now):
     if lv:
         top = max(terra, key=lambda i: i["level"]) if terra else None
         fen = NOMES.get(top["metric"], top["metric"].lower()) if top else av_terra[0]["phenomenon"].lower()
-        titulo = f"Atenção: {fen} — nível {NIVEL[lv]} previsto para o concelho"
+        titulo = f"Atenção: {fen} (nível {NIVEL[lv]})"
     elif av_mar or mar:
-        titulo = "Sem tempo perigoso em terra · atenção ao mar na costa"
+        titulo = "Sem tempo perigoso em terra; atenção ao mar"
     else:
-        titulo = "Sem tempo perigoso previsto para o concelho nos próximos 3 dias"
+        titulo = "Sem tempo perigoso nos próximos 3 dias"
 
     pode = []
     for i in sorted(terra, key=lambda i: -i["level"])[:2]:
@@ -118,7 +168,8 @@ def resumo(report, days, warnings, now):
                         f"{_n(w.get('value'))} {i.get('unit', '')}.")
     for w in av_terra[:2]:
         pode.append(f"Aviso {w['level'].lower()} do IPMA ({w['phenomenon'].lower()}) {janela(w)}.")
-    for w in av_mar[:1]:
+    rank = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
+    for w in sorted(av_mar, key=lambda w: -rank.get(w["level"], 0))[:1]:
         pode.append(f"Aviso {w['level'].lower()} de agitação marítima na costa {janela(w)}: "
                     f"{EFEITOS['Agitação Marítima'][1]}.")
     if not pode:
@@ -132,5 +183,5 @@ def resumo(report, days, warnings, now):
     conf = {i.get("agreement", {}).get("grade") for i in risk.get("items", []) if isinstance(i.get("agreement"), dict)}
     confianca = ("os modelos estão de acordo (confiança alta)" if conf <= {"alta", "sem critério", None}
                  else "os modelos não estão todos de acordo: a previsão pode mudar")
-    return {"nivel": lv, "titulo": titulo, "dias": [dia_simples(d) for d in days[:3]], "pode": pode,
+    return {"nivel": lv, "titulo": titulo, "dias": [dia_simples(d, report, now, k) for k, d in enumerate(days[:3])], "pode": pode,
             "propomos": "; ".join(prop).capitalize() + ".", "confianca": confianca.capitalize() + "."}

@@ -297,34 +297,34 @@ def build_pdf(report, now=None):
         yy -= 3.9 * mm
     y -= box_h + 5 * mm
 
-    # Avisos IPMA em vigor (distrito de Leiria)
+    # Avisos IPMA em vigor (distrito de Leiria): uma linha compacta
     all_w, stale_w = official_warnings(report)
     warnings = [w for w in all_w if _t(w["end"]) > now]
-    c.setFont("DVB", 9.5)
+    c.setFont("DVB", 9)
     c.setFillColor(colors.HexColor(NAVY))
-    c.drawString(M, y, "Avisos IPMA · distrito de Leiria")
-    if stale_w:
-        c.setFont("DV", 7.6)
-        c.setFillColor(colors.HexColor("#b03a2e"))
-        c.drawString(M + c.stringWidth("Avisos IPMA · distrito de Leiria", "DVB", 9.5) + 3 * mm, y,
-                     "IPMA indisponível nesta análise: últimos avisos conhecidos — confirme em ipma.pt")
-    c.setFont("DV", 8.5)
-    y -= 4.8 * mm
+    c.drawString(M, y, "Avisos IPMA (Leiria):")
+    x = M + c.stringWidth("Avisos IPMA (Leiria):", "DVB", 9) + 2.5 * mm
+    c.setFont("DV", 7.8)
     if not warnings:
         c.setFillColor(colors.HexColor("#333333"))
-        c.drawString(M + 2 * mm, y, "Sem avisos em vigor ou previstos.")
-        y -= 4.5 * mm
+        c.drawString(x, y, "sem avisos em vigor ou previstos.")
     for w in warnings[:5]:
         k = params.LEVELS.index(w["level"]) if w["level"] in params.LEVELS else 1
+        txt = f"{w['phenomenon']} {_t(w['start']).astimezone(LISBON):%d/%m %Hh}–{_t(w['end']).astimezone(LISBON):%d/%m %Hh}"
+        tw_ = c.stringWidth(txt, "DV", 7.8)
+        if x + tw_ + 5 * mm > W - M:
+            y -= 4 * mm
+            x = M + 2 * mm
         c.setFillColor(colors.HexColor(LEVEL_COLOR[k]))
-        c.setStrokeColor(colors.HexColor("#555555"))
-        c.setLineWidth(.4)
-        c.circle(M + 3.5 * mm, y + 1.1 * mm, 1.6 * mm, stroke=1, fill=1)
+        c.circle(x + 1.4 * mm, y + 1 * mm, 1.4 * mm, stroke=0, fill=1)
         c.setFillColor(colors.HexColor("#222222"))
-        c.drawString(M + 6.5 * mm, y, f"{w['level']} · {w['phenomenon']} · "
-                                      f"{_t(w['start']).astimezone(LISBON):%d/%m %Hh} → {_t(w['end']).astimezone(LISBON):%d/%m %Hh}")
-        y -= 4.5 * mm
-    y -= 2 * mm
+        c.drawString(x + 3.6 * mm, y, txt)
+        x += tw_ + 7 * mm
+    if stale_w:
+        y -= 4 * mm
+        c.setFillColor(colors.HexColor("#b03a2e"))
+        c.drawString(M + 2 * mm, y, "IPMA indisponível nesta análise: últimos avisos conhecidos — confirme em ipma.pt")
+    y -= 6.5 * mm
 
     # Quadro dia a dia
     c.setFont("DVB", 9.5)
@@ -436,18 +436,15 @@ def build_pdf(report, now=None):
     c.setFont("DV", 7)
     c.setFillColor(colors.HexColor("#555555"))
     y -= 3.6 * mm
-    c.drawString(M, y, "Cor = nível mais alto entre o valor mais provável e o aviso IPMA do dia. ⚠ = o cenário mais gravoso "
-                       "atinge um nível de aviso. Setas: para onde sopra o vento.")
+    c.drawString(M, y, "Cor = nível mais alto entre o mais provável e o aviso IPMA do dia. ⚠ = o pior cenário "
+                       "atinge um nível de aviso. Setas: sentido do vento.")
     y -= 3.2 * mm
     c.drawString(M, y, "Limiares IPMA: rajada 70 / 91 / >130 km/h; chuva em 1 h 10 / 21 / >40 mm. Trovoada estimada pela "
                        "energia convectiva (CAPE) nos modelos.")
     y -= 4 * mm
 
     # Períodos críticos: quando ocorrem os picos dos parâmetros mais preocupantes (hora do máximo e janela)
-    try:
-        y = critical_periods(c, report, days, now, M, W, y)
-    except Exception:
-        pass
+    # (os picos de cada dia estão no «Em resumo»; a secção detalhada passou para o relatório técnico)
 
     # Gráfico
     try:

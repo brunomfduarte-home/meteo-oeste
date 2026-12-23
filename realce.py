@@ -1,5 +1,5 @@
 """Texto com negrito automático em valores, intensidades e horas (PDF)."""
-REPORTS_VERSION = "2026-12-23b"  # tem de coincidir com app.py
+REPORTS_VERSION = "2026-12-23c"  # tem de coincidir com app.py
 from reportlab.lib import colors
 import re
 

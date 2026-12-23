@@ -4,7 +4,7 @@ Informação direta e resumida: frase de estado, avisos IPMA em vigor, quadro di
 rajada, trovoada, temperatura) com o valor mais provável e o mais gravoso, cor pelo nível de aviso IPMA,
 gráfico de 72 h e medidas a tomar. Logótipos em assets/logo_smpc.png e assets/logo_municipio.png (opcionais).
 """
-REPORTS_VERSION = "2026-12-23b"  # tem de coincidir com app.py
+REPORTS_VERSION = "2026-12-23c"  # tem de coincidir com app.py
 import io
 import statistics
 from datetime import datetime, timedelta, timezone

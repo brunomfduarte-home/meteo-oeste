@@ -286,6 +286,6 @@ jobs:
           pip install -q playwright pypdf
           python -m playwright install --with-deps chromium > /dev/null
           python .github/scripts/acordar_painel.py "https://meteo-oeste-smpc-obidos.streamlit.app/" \
-            "Relatório executivo" "Eventos ao ar livre" "Relatório técnico"
+            "Relatório executivo" "Eventos ao ar livre" "Relatório técnico SMPC"
           # Painel de perigo de incêndio (endereço na variável do repositório SMPC_FOGO_URL)
           if [ -n "${FOGO_URL:-}" ]; then python .github/scripts/acordar_painel.py "$FOGO_URL"; fi

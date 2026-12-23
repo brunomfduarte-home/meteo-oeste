@@ -243,7 +243,6 @@ def technical_pdf(generated_at, payload, version=None):
     return tecnico_report.build_pdf(json.loads(payload))
 
 
-@st.fragment(run_every="5m")
 @st.cache_data(show_spinner="A preparar o relatório…", max_entries=4)
 def executive_pdf(generated_at, payload, version=None):
     """PDF do relatório executivo, gerado uma vez por análise."""
@@ -307,7 +306,7 @@ def panel():
 
     warnings = report["warnings"]
     stamp = f"{dt(report['generatedAt']).astimezone(LISBON):%Y%m%d-%H%M}"
-    col_exec, col_event, col_tec = st.columns(3)
+    col_exec, col_event, col_tec = st.columns(3, vertical_alignment="center")
     with col_exec:
         try:
             pdf = executive_pdf(report["generatedAt"], json.dumps(report, default=str), REPORTS_VERSION)
@@ -335,7 +334,7 @@ def panel():
     with col_tec:
         try:
             pdf_tec = technical_pdf(report["generatedAt"], json.dumps(report, default=str), REPORTS_VERSION)
-            st.download_button("Relatório técnico (PDF)", pdf_tec,
+            st.download_button("Relatório técnico SMPC (PDF)", pdf_tec,
                                f"relatorio-tecnico-obidos-{stamp}.pdf",
                                mime="application/pdf", key="pdf_tecnico", type="primary",
                                icon=":material/analytics:", width="stretch",

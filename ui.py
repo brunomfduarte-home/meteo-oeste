@@ -68,17 +68,18 @@ CSS = """
 .bar {height: 8px; border-radius: 4px; background: rgba(128,128,128,.25); overflow: hidden; margin: 2px 0 6px 0;}
 .bar > div {height: 100%; background: var(--c);}
 .small {font-size: .8rem; opacity: .8;}
-.st-key-pdf_exec button {background: #0d2c54 !important; border-color: #0d2c54 !important; color: #fff !important;
-       padding: .75rem 1rem !important; border-radius: 10px !important; box-shadow: 0 2px 8px rgba(13,44,84,.35);}
-.st-key-pdf_exec button p {font-size: 1.05rem !important; font-weight: 700 !important;}
+.st-key-pdf_exec, .st-key-pdf_evento, .st-key-pdf_tecnico {margin: 0 !important;}
+.st-key-pdf_exec button, .st-key-pdf_evento button, .st-key-pdf_tecnico button {
+       color: #fff !important; height: 3.4rem !important; min-height: 3.4rem !important; padding: 0 1rem !important;
+       border-radius: 10px !important; box-shadow: 0 2px 6px rgba(0,0,0,.18) !important;}
+.st-key-pdf_exec button p, .st-key-pdf_evento button p, .st-key-pdf_tecnico button p {
+       font-size: 1.02rem !important; font-weight: 700 !important; white-space: nowrap;}
+.st-key-pdf_exec button {background: #0d2c54 !important; border-color: #0d2c54 !important;}
 .st-key-pdf_exec button:hover {background: #16427a !important; border-color: #16427a !important;}
-.st-key-pdf_evento button {background: #1e6b4f !important; border-color: #1e6b4f !important; color: #fff !important;
-  padding: .7rem 1rem !important;}
-.st-key-pdf_evento button p {font-size: 1.05rem !important; font-weight: 700 !important;}
-.st-key-pdf_tecnico button {background: #4a4f5c !important; border-color: #4a4f5c !important; color: #fff !important;}
-.st-key-pdf_tecnico button p {font-size: 1.05rem !important; font-weight: 700 !important;}
-.st-key-pdf_tecnico button:hover {background: #5d6372 !important; border-color: #5d6372 !important;}
+.st-key-pdf_evento button {background: #1e6b4f !important; border-color: #1e6b4f !important;}
 .st-key-pdf_evento button:hover {background: #26855f !important; border-color: #26855f !important;}
+.st-key-pdf_tecnico button {background: #d9650b !important; border-color: #d9650b !important;}
+.st-key-pdf_tecnico button:hover {background: #ef7a1a !important; border-color: #ef7a1a !important;}
 .chip {display: inline-block; border-radius: 8px; padding: 3px 9px; margin: 2px 4px 2px 0; font-size: .82rem;
        border: 1px solid rgba(128,128,128,.35);}
 </style>

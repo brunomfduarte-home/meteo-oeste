@@ -23,6 +23,68 @@ STATUS = {"a verificar-se": ("✓ dentro", "#2e7d32"), "acima do previsto": ("�
           "abaixo do previsto": ("↓ abaixo", "#1f5fa8")}
 
 
+import re
+
+BOLD = re.compile(
+    r"(\d+(?:[,.]\d+)?\s?(?:(?:km/h|mm/h|mm|°C|m)\b|%)"
+    r"|\d{1,2}h\s?[–-]\s?\d{1,2}h"
+    r"|(?:às|das|até às)\s\d{1,2}h"
+    r"|\d{2}/\d{2}\s\d{2}h"
+    r"|\b(?:muito forte|forte|moderad[oa]|fraco|fraca|amarelo|laranja|vermelho|Amarelo|Laranja|Vermelho)\b)")
+
+
+def rich(s):
+    """Divide o texto em segmentos (texto, negrito) com negrito em valores, intensidades e horas."""
+    out, last = [], 0
+    for m in BOLD.finditer(s):
+        if m.start() > last:
+            out.append((s[last:m.start()], False))
+        out.append((m.group(0), True))
+        last = m.end()
+    if last < len(s):
+        out.append((s[last:], False))
+    return out
+
+
+def rich_lines(c, s, size, width, base_bold=False):
+    """Quebra o texto em linhas com palavras marcadas (negrito ou não)."""
+    words = []
+    for seg, b in rich(s):
+        for k, w_ in enumerate(re.split(r"(\s+)", seg)):
+            if not w_ or w_.isspace():
+                if words:
+                    words[-1] = (words[-1][0], words[-1][1], True)
+                continue
+            words.append((w_, b or base_bold, False))
+    lines, line, lw = [], [], 0
+    sp = c.stringWidth(" ", "DV", size)
+    for w_, b, space_after in words:
+        ww = c.stringWidth(w_, "DVB" if b else "DV", size)
+        add = ww + (sp if line and line[-1][2] else 0)
+        if line and lw + add > width:
+            lines.append(line)
+            line, lw = [], 0
+            add = ww
+        line.append((w_, b, space_after))
+        lw += add
+    if line:
+        lines.append(line)
+    return lines
+
+
+def draw_rich(c, x, y, line, size, color, align="left", width=0):
+    sp = c.stringWidth(" ", "DV", size)
+    total = 0
+    for k, (w_, b, space) in enumerate(line):
+        total += c.stringWidth(w_, "DVB" if b else "DV", size) + (sp if space and k < len(line) - 1 else 0)
+    xx = x - total / 2 if align == "center" else x
+    c.setFillColor(colors.HexColor(color))
+    for k, (w_, b, space) in enumerate(line):
+        c.setFont("DVB" if b else "DV", size)
+        c.drawString(xx, y, w_)
+        xx += c.stringWidth(w_, "DVB" if b else "DV", size) + (sp if space else 0)
+
+
 def clean(s):
     """Retira emojis que as fontes do PDF não desenham."""
     return "".join(ch for ch in str(s) if ord(ch) < 0x2600 or ch in "↑↓→≥≤–—·°±✓").replace("  ", " ").strip()
@@ -101,11 +163,16 @@ class Page:
         self.text(self.M, self.y, s, 10, True, NAVY)
         self.y -= 4.3 * mm
 
-    def para(self, s, size=7.8, lead=3.4 * mm, x=None, w=None, bold=False, color="#1f1f1f"):
+    def para(self, s, size=7.8, lead=3.4 * mm, x=None, w=None, bold=False, color="#1f1f1f", hl=True):
         x = x if x is not None else self.M
         w = w or (self.W - self.M - x)
-        for ln in simpleSplit(s, "DVB" if bold else "DV", size, w):
-            self.text(x, self.y, ln, size, bold, color)
+        if not hl:
+            for ln in simpleSplit(s, "DVB" if bold else "DV", size, w):
+                self.text(x, self.y, ln, size, bold, color)
+                self.y -= lead
+            return
+        for ln in rich_lines(self.c, s, size, w, bold):
+            draw_rich(self.c, x, self.y, ln, size, color)
             self.y -= lead
 
     def table(self, widths, rows, size=7.2, lead=3.05 * mm, fills=None, head=True, aligns=None):
@@ -115,6 +182,7 @@ class Page:
         for ri, row in enumerate(rows):
             bold_row = head and ri == 0
             cells = [simpleSplit(str(v), "DVB" if bold_row or ci == 0 else "DV", size, widths[ci] - 2 * pad)
+                     if bold_row or ci == 0 else rich_lines(c, str(v), size, widths[ci] - 2 * pad)
                      for ci, v in enumerate(row)]
             h = max(len(x) for x in cells) * lead + 2 * pad - 0.4 * mm
             if self.y - h < 16 * mm:
@@ -130,7 +198,10 @@ class Page:
                 al = (aligns or {}).get(ci, "left" if ci == 0 else "center")
                 for ln in lines:
                     xx = x + pad if al == "left" else x + w / 2
-                    self.text(xx, yy, ln, size, bold_row or ci == 0, fg, al)
+                    if isinstance(ln, str):
+                        self.text(xx, yy, ln, size, bold_row or ci == 0, fg, al)
+                    else:
+                        draw_rich(c, xx, yy, ln, size, fg, al)
                     yy -= lead
                 x += w
             self.y -= h
@@ -320,9 +391,8 @@ def quick_read(p, report, items, days, now):
     lw = 22 * mm
     for head, body in msgs:
         p.text(M, p.y, head, 8, True, NAVY)
-        lines = simpleSplit(body, "DV", 8, W - 2 * M - lw)
-        for ln in lines[:3]:
-            p.text(M + lw, p.y, ln, 8, False, "#1f1f1f")
+        for ln in rich_lines(c, body, 8, W - 2 * M - lw)[:3]:
+            draw_rich(c, M + lw, p.y, ln, 8, "#1f1f1f")
             p.y -= 3.5 * mm
         p.y -= 0.6 * mm
 
@@ -364,33 +434,32 @@ def build_pdf(report, now=None):
     warns, stale = official_warnings(report)
     warns = [w for w in warns if _t(w["end"]) > now]
     if not warns:
-        p.para("Sem avisos IPMA em vigor ou emitidos para o distrito de Leiria.")
-    for w in warns[:4]:
-        k = params.LEVELS.index(w["level"]) if w["level"] in params.LEVELS else 1
+        p.para("Sem avisos IPMA para o distrito de Leiria.")
+    rank = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
+    for w in sorted(warns, key=lambda w: (-rank.get(w["level"], 0), w["start"]))[:4]:
+        k = rank.get(w["level"], 1)
+        desc = (w.get("description") or "").split(".")[0].strip()
+        nums = re.findall(r"\d+(?:,\d+)?\s?(?:a\s\d+(?:,\d+)?\s?)?(?:km/h|metros|mm|°C|ºC)", desc)
         c.setFillColor(colors.HexColor(LEVEL_COLOR[k]))
         c.circle(M + 1.6 * mm, p.y + 1 * mm, 1.5 * mm, stroke=0, fill=1)
-        p.para(f"Aviso {w['level']} · {w['phenomenon']} · {when(w['start'])} → {when(w['end'])}. "
-               f"{short((w.get('description') or '').strip())}", x=M + 5 * mm)
+        p.para(f"{w['level']} · {w['phenomenon']} · {when(w['start'])}–{when(w['end'])}"
+               + (f" · {', '.join(nums[:2]).replace('metros', 'm')}" if nums else ""), x=M + 5 * mm)
     if stale:
         p.para("IPMA indisponível nesta análise: últimos avisos conhecidos. Confirmar em ipma.pt.", color="#b03a2e")
     watch = report.get("watch") or {}
     if watch.get("active"):
-        p.para("Vigilância reforçada (análise a cada 15 min): " + "; ".join(watch.get("reasons") or []) + ".",
-               color="#444444")
-    storm = report.get("storm") or {}
-    if storm.get("agreement"):
-        p.para("Depressões: " + storm["agreement"], color="#444444")
+        p.para("Vigilância reforçada ativa: análise a cada 15 min.", 7.4, color="#444444", hl=False)
 
     # 2. Cenários
     p.section("2. Cenário mais provável e pior cenário · próximas 72 h")
     show = [i for i in items if i["metric"] in ("Rajada", "Vento médio", "Chuva 1h", "Chuva 6h", "Trovoada",
                                                  "Tempo Quente", "Tempo Frio", "Agitação Marítima", "Nevoeiro")]
-    rows = [["Parâmetro", "Nível", "Prob. A / L / V", "Mais provável", "Pior cenário", "Membro extremo",
-             "Concordância", "Início"]]
+    rows = [["Parâmetro", "Nível previsto", "Probabilidade de aviso amarelo · laranja · vermelho", "Mais provável",
+             "Pior cenário", "Membro extremo", "Concordância", "Início"]]
     fills = {}
     for i in show:
         pr = i.get("probability") or {}
-        prob = " / ".join(f"{round(100 * (pr.get(k) or 0))}%" for k in ("1", "2", "3")) if pr else "—"
+        prob = " · ".join(f"{round(100 * (pr.get(k) or 0))}%" for k in ("1", "2", "3")) if pr else "sem critério"
         lk, wr, ex = i.get("likely") or {}, i.get("worst") or {}, i.get("extreme") or {}
         unit = i.get("unit", "").replace("/1h", "/h").replace("/6h", "")
         nd = 1 if "Chuva" in i["metric"] else 0
@@ -406,10 +475,11 @@ def build_pdf(report, now=None):
             i.get("onset") or "—"])
         lv = i.get("level", 0)
         fills[(len(rows) - 1, 1)] = (LV_FILL[lv], LV_TEXT[lv])
-    p.table([27 * mm, 17 * mm, 22 * mm, 31 * mm, 39 * mm, 20 * mm, 18 * mm, W - 2 * M - 174 * mm], rows, fills=fills)
+    p.table([25 * mm, 16 * mm, 29 * mm, 30 * mm, 35 * mm, 17 * mm, 21 * mm, W - 2 * M - 173 * mm], rows, fills=fills)
     p.para("Mais provável = mediana dos modelos e ensembles; pior cenário = o mais gravoso entre os modelos determinísticos "
            "e o percentil 90 dos ensembles; membro extremo = o membro mais gravoso dos 82 membros (ECMWF ENS e NOAA GEFS). "
-           "Probabilidade = fração dos membros que atinge cada nível IPMA.", 6.6, 2.9 * mm, color="#555555")
+           "Probabilidade de aviso = percentagem dos membros dos ensembles que atinge o nível amarelo, laranja ou "
+           "vermelho do IPMA.", 6.6, 2.9 * mm, color="#555555", hl=False)
 
     # 3. Períodos críticos e efeitos
     p.section("3. Períodos críticos e efeitos expectáveis · por dia")
@@ -455,6 +525,7 @@ def build_pdf(report, now=None):
             aligns={4: "left"})
     act = [MEDIDAS[i["metric"]] for i in sorted(items, key=lambda i: -i.get("level", 0))
            if i.get("level") and i["metric"] in MEDIDAS][:3]
+    p.y -= 1 * mm
     p.para("Medidas propostas: " + ("; ".join(act) + "." if act else
            "sem medidas especiais; manter a vigilância e reavaliar a cada análise."), 7.8, bold=False)
 

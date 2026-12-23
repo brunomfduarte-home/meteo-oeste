@@ -108,7 +108,18 @@ def build(report, now=None):
         "observado": obs,
         "nowcast": nowcast,
         "ligacoes": {"painel": PAINEL, "avisos_ipma": IPMA},
+        "eventos": eventos(report),
     }
+
+
+def eventos(report):
+    """Proposta do SMPC para eventos ao ar livre e popup de emissão do relatório (precisa de reportlab)."""
+    try:
+        import eventos_core
+        return eventos_core.feed(report)
+    except Exception as error:  # noqa: BLE001 - o resto do feed não pode falhar por isto
+        print(f"::warning::Secção eventos indisponível no feed ({type(error).__name__}: {error})")
+        return None
 
 
 if __name__ == "__main__":

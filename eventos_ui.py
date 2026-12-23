@@ -1,53 +1,11 @@
 """Resumo no painel: critérios SMPC para eventos ao ar livre, proposta a 3 e 7 dias e quando emitir o relatório."""
-from datetime import datetime, timedelta, timezone
 from html import escape
 
 import streamlit as st
 
 import evento_report as ev
 
-H0, H1 = 10, 21
-DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
-COLORS = {0: ("#2e8b3d", "#ffffff"), 1: ("#f5d000", "#1d2433"), 2: ("#ef7d00", "#1d2433"), 3: ("#c8102e", "#ffffff")}
-
-
-def week(report, days=7):
-    """Proposta do SMPC para cada dia (horário do evento), com a mesma regra do relatório para eventos."""
-    ev.set_criteria("smpc")
-    now = datetime.fromisoformat(report["generatedAt"].replace("Z", "+00:00")).astimezone(ev.LISBON)
-    out = []
-    for k in range(days):
-        d = now.date() + timedelta(days=k)
-        rows = [r for r in ev.hourly(report, d, H0, H1) if r.get("gust") is not None]
-        if k == 0:
-            rows = [r for r in rows if r["h"] >= now.hour] or rows
-        if not rows:
-            continue
-        dec = ev.decision(rows, ev.warnings_for(report, d), ev.antecedent_rain(report, d, rows[0]["h"]))
-        temps = [r["temp"] for r in rows if r.get("temp") is not None]
-        out.append({"date": d, "k": k, "dec": dec, "gust": max(r["gust"] for r in rows),
-                    "rain": sum(r.get("rain") or 0 for r in rows),
-                    "tmin": min(temps) if temps else None, "tmax": max(temps) if temps else None,
-                    "past": k == 0 and now.hour > H1})
-    return now, out
-
-
-def advice(days):
-    """Quando emitir o relatório para organizadores."""
-    near = [d for d in days if d["k"] < 3 and d["dec"]["level"] > 0 and not d["past"]]
-    far = [d for d in days if d["k"] >= 3 and d["dec"]["level"] > 0]
-    name = lambda d: ("hoje" if d["k"] == 0 else "amanhã" if d["k"] == 1 else f"{DIAS[d['date'].weekday()]} {d['date']:%d/%m}")
-    if near:
-        top = max(d["dec"]["level"] for d in near)
-        word = ev.DECISION[top][0].lower()
-        kind = "error" if top >= 2 else "warning"
-        return kind, (f"**Emitir o relatório para os organizadores** de eventos {', '.join(name(d) for d in near)}: "
-                      f"proposta **{word}**. Enviar pelo canal único e repetir se a previsão mudar de nível.")
-    if far:
-        return "info", (f"Sem necessidade de relatório nos próximos 3 dias. **Acompanhar** "
-                        f"{', '.join(name(d) for d in far)}: nível previsto ≥ amarelo — emitir quando entrar nos 3 dias.")
-    return "success", ("Sem necessidade de relatório para organizadores: nenhum critério atingido nos próximos 7 dias "
-                       "(horário 10h–21h). O relatório pode ser impresso a pedido.")
+from eventos_core import DIAS, H0, H1, advice, week  # noqa: E402,F401
 
 
 def chip(d):

@@ -81,6 +81,7 @@ jobs:
           blob=$(git hash-object -w "$RUNNER_TEMP/meteo-snapshot.json")
           entries=$(printf '100644 blob %s\tsnapshot.json' "$blob")
           # feed.json: resumo compacto para a Plataforma de Gestão SMPC (não bloqueia a reanálise)
+          pip install -q reportlab matplotlib >/dev/null 2>&1 || echo "::warning::Sem reportlab: feed sem a secção eventos"
           if python feed.py "$RUNNER_TEMP/meteo-snapshot.json" "$RUNNER_TEMP/feed.json"; then
             fblob=$(git hash-object -w "$RUNNER_TEMP/feed.json")
             entries=$(printf '100644 blob %s\tfeed.json\n%s' "$fblob" "$entries")

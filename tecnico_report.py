@@ -48,10 +48,12 @@ def short(s, k=170):
 
 
 class Page:
-    def __init__(self, c, report, now, title):
+    def __init__(self, c, report, now, title, title2=None):
         self.c, self.report, self.now = c, report, now
         self.W, self.H = A4
         self.M = 13 * mm
+        self.page = 1
+        self.title2 = title2 or title
         self.header(title)
 
     def header(self, title):
@@ -85,7 +87,16 @@ class Page:
         self.c.setFillColor(colors.HexColor(color))
         {"left": self.c.drawString, "right": self.c.drawRightString, "center": self.c.drawCentredString}[align](x, y, s)
 
-    def section(self, s):
+    def need(self, h):
+        """Muda de página se não houver espaço para h."""
+        if self.y - h < 16 * mm:
+            self.footer(self.page)
+            self.c.showPage()
+            self.page += 1
+            self.header(self.title2)
+
+    def section(self, s, h=25 * mm):
+        self.need(h)
         self.y -= 1.5 * mm
         self.text(self.M, self.y, s, 10, True, NAVY)
         self.y -= 4.3 * mm
@@ -106,6 +117,8 @@ class Page:
             cells = [simpleSplit(str(v), "DVB" if bold_row or ci == 0 else "DV", size, widths[ci] - 2 * pad)
                      for ci, v in enumerate(row)]
             h = max(len(x) for x in cells) * lead + 2 * pad - 0.4 * mm
+            if self.y - h < 16 * mm:
+                self.need(h + 20 * mm)
             x = M
             for ci, (lines, w) in enumerate(zip(cells, widths)):
                 bg, fg = ("#0d2c54", "#ffffff") if bold_row else (fills or {}).get((ri, ci), ("#ffffff" if ci else "#f1f4f8", "#1f1f1f"))
@@ -123,12 +136,12 @@ class Page:
             self.y -= h
         self.y -= 2 * mm
 
-    def footer(self, page, pages):
+    def footer(self, page, pages=None):
         c, W, M = self.c, self.W, self.M
         self.text(M, 6.5 * mm, "Fontes: IPMA (avisos e observações) · Open-Meteo (ECMWF, GFS, ICON, Météo-France, "
                   "ensembles ECMWF ENS e NOAA GEFS).", 6.4, False, "#666666")
         self.text(M, 3.5 * mm, "Apoio à decisão: os avisos oficiais são os do IPMA.", 6.4, False, "#666666")
-        self.text(W - M, 3.5 * mm, f"Página {page}/{pages} · meteo-oeste-smpc-obidos.streamlit.app", 6.4, False,
+        self.text(W - M, 3.5 * mm, f"Página {page} · meteo-oeste-smpc-obidos.streamlit.app", 6.4, False,
                   "#666666", "right")
 
 
@@ -153,6 +166,182 @@ def hourly_peaks(report, day, now):
     return out
 
 
+def mini_chart(report, now, w_in, h_in):
+    """Gráfico pequeno de 72 h: rajada (mais provável e pior cenário) e chuva por hora, com limiares."""
+    import statistics
+    from pathlib import Path
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.dates as mdates
+    import matplotlib.pyplot as plt
+    from matplotlib import font_manager
+    mg = report["meteogram"]
+    times = [_t(x) for x in mg["times"]]
+    keep = [i for i, t in enumerate(times) if now - timedelta(hours=1) <= t <= now + timedelta(hours=72)]
+    x = [times[i].astimezone(LISBON).replace(tzinfo=None) for i in keep]
+    ens, det = mg.get("ensemble") or {}, mg.get("deterministic") or {}
+
+    def series(key):
+        b = ens.get(key) or {}
+        if b.get("p50"):
+            return [b["p50"][i] for i in keep], [b["max"][i] for i in keep]
+        cols = [[v for v in ((det.get(m_) or {}).get(key) or [None] * len(times))[i:i + 1] if v is not None]
+                for i in keep for m_ in [None]] if False else None
+        vals = []
+        for i in keep:
+            col = [((det.get(m_) or {}).get(key) or [None] * len(times))[i] for m_ in det]
+            col = [v for v in col if v is not None]
+            vals.append(col)
+        return [statistics.median(c_) if c_ else None for c_ in vals], [max(c_) if c_ else None for c_ in vals]
+    gl, gw = series("Rajada")
+    rl, rw = series("Chuva 1h")
+    font = font_manager.FontProperties(fname=str(Path(matplotlib.get_data_path()) / "fonts/ttf/DejaVuSans.ttf"))
+    plt.rcParams.update({"font.family": font.get_name(), "font.size": 6.5})
+    fig, ax = plt.subplots(figsize=(w_in, h_in), dpi=220)
+    ax2 = ax.twinx()
+    ax2.bar(x, [v or 0 for v in rl], width=0.035, color="#4a90d9", alpha=.55, label="chuva 1 h (mm)")
+    ax2.set_ylim(0, max(4, max([v or 0 for v in rw] + [0]) * 2.2))
+    ax2.set_ylabel("chuva mm/h", color="#4a90d9", fontsize=6)
+    ax2.tick_params(axis="y", colors="#4a90d9", labelsize=5.5)
+    ax.plot(x, gl, color="#1e8e3e", lw=1.8, label="rajada · mais provável")
+    ax.plot(x, gw, color="#d7263d", lw=1, ls="--", label="rajada · pior cenário")
+    top = max([v for v in gw + gl if v is not None] or [1])
+    ymax = max(top * 1.25, 30)
+    ax.set_ylim(0, ymax)
+    for lim, col, lab in ((50, "#8a8a8a", "50"), (70, "#e0b800", "aviso amarelo 70")):
+        if lim < ymax:
+            ax.axhline(lim, color=col, lw=.9, ls=":" if lim == 50 else "-")
+            ax.text(x[-1], lim + 1, lab + " km/h", fontsize=5.3, color=col, ha="right", va="bottom")
+    ax.set_zorder(ax2.get_zorder() + 1)
+    ax.patch.set_visible(False)
+    ax.set_ylabel("rajada km/h", fontsize=6)
+    ax.xaxis.set_major_locator(mdates.HourLocator(byhour=[0]))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%d/%m"))
+    ax.xaxis.set_minor_locator(mdates.HourLocator(byhour=[6, 12, 18]))
+    ax.xaxis.set_minor_formatter(mdates.DateFormatter("%Hh"))
+    ax.tick_params(axis="x", which="both", labelsize=5.3)
+    ax.grid(axis="x", which="major", color="#9a9a9a", lw=.7)
+    ax.grid(axis="y", lw=.3, alpha=.5)
+    for a_ in (ax, ax2):
+        a_.spines[["top"]].set_visible(False)
+    h1, l1 = ax.get_legend_handles_labels()
+    h2, l2 = ax2.get_legend_handles_labels()
+    ax.legend(h1 + h2, l1 + l2, loc="upper left", fontsize=5.5, frameon=False, ncol=3)
+    fig.tight_layout(pad=.3)
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png")
+    plt.close(fig)
+    buf.seek(0)
+    return buf
+
+
+def quick_read(p, report, items, days, now):
+    """Leitura em 30 segundos: indicadores, mensagens-chave e gráfico (meia página)."""
+    from linguagem import resumo
+    c, W, M = p.c, p.W, p.M
+    warns, _ = official_warnings(report)
+    rs = resumo(report, days, warns, now)
+    land = [i for i in items if i["metric"] not in ("Agitação Marítima", "Vento médio")]
+    get = {i["metric"]: i for i in items}
+    # faixa de título
+    c.setFillColor(colors.HexColor(NAVY))
+    c.rect(M, p.y - 6.5 * mm, W - 2 * M, 6.5 * mm, stroke=0, fill=1)
+    p.text(M + 3 * mm, p.y - 4.6 * mm, "LEITURA EM 30 SEGUNDOS", 9.5, True, "#ffffff")
+    p.text(W - M - 3 * mm, p.y - 4.6 * mm, rs["titulo"], 8.5, True, "#ffd54f", "right")
+    p.y -= 9 * mm
+
+    # indicadores
+    def val(m, key, nd=0, unit=""):
+        i = get.get(m) or {}
+        return n((i.get(key) or {}).get("value"), nd, unit)
+    rain72 = sum((d["rain_day"][0] or 0) for d in days[:3])
+    rain72w = sum((d["rain_day"][1] or 0) for d in days[:3])
+    probs = [((i.get("probability") or {}).get("1") or 0, i["metric"]) for i in land if i.get("probability")]
+    pmax, pm = max(probs) if probs else (0, "")
+    nitems = (report.get("nowcast") or {}).get("items") or []
+    ok = sum(1 for i in nitems if i["status"] == "a verificar-se")
+    lv = rs["nivel"]
+    g = get.get("Rajada") or {}
+    tiles = [
+        ("Nível em terra · 72 h", LV_NAME[lv].upper(), (rs["titulo"].split("(")[0].replace("Atenção: ", "").strip()[:26] if lv else "nenhum aviso previsto"),
+         LV_FILL[lv] if lv else "#e8f5e9", LV_TEXT[lv]),
+        ("Rajada máxima", val("Rajada", "likely", 0, "km/h"), f"pior cenário {val('Rajada', 'worst', 0, 'km/h')}",
+         LV_FILL[g.get("level", 0)] if g.get("level") else "#f1f4f8", "#1f1f1f"),
+        ("Chuva em 3 dias", n(rain72, 0, "mm"), f"pior cenário {n(rain72w, 0, 'mm')}", "#eaf2fb", "#1f1f1f"),
+        ("Chuva máx. em 1 h", val("Chuva 1h", "likely", 1, "mm"), f"pior cenário {val('Chuva 1h', 'worst', 1, 'mm')}",
+         "#eaf2fb", "#1f1f1f"),
+        ("Prob. de aviso amarelo", f"{round(pmax * 100)}%", (pm or "—").lower() if pmax else "em nenhum parâmetro",
+         "#fff3b0" if pmax >= 0.3 else "#f1f4f8", "#1f1f1f"),
+        ("Previsão a verificar-se", f"{ok}/{len(nitems)}" if nitems else "—", "comparações dentro (6 h)",
+         "#e8f5e9" if nitems and ok / len(nitems) >= 0.7 else "#fde7e4" if nitems else "#f1f4f8", "#1f1f1f"),
+    ]
+    gap = 2 * mm
+    tw = (W - 2 * M - 5 * gap) / 6
+    th = 17 * mm
+    for k, (lab, big, sub, bg, fg) in enumerate(tiles):
+        x = M + k * (tw + gap)
+        c.setFillColor(colors.HexColor(bg))
+        c.roundRect(x, p.y - th, tw, th, 1.8 * mm, stroke=0, fill=1)
+        p.text(x + tw / 2, p.y - 4 * mm, lab, 6.3, False, "#444444" if fg != "#ffffff" else fg, "center")
+        p.text(x + tw / 2, p.y - 10.3 * mm, big, 12.5 if len(big) < 9 else 10, True, fg, "center")
+        p.text(x + tw / 2, p.y - 14.6 * mm, sub[:30], 6, False, "#444444" if fg != "#ffffff" else fg, "center")
+    p.y -= th + 4 * mm
+
+    # mensagens-chave
+    top = max(land, key=lambda i: (i.get("level", 0), (i.get("probability") or {}).get("1") or 0)) if land else None
+    crit = []
+    for d in days[:3]:
+        pk = hourly_peaks(report, d["date"], now)
+        gg, rr = pk.get("gust"), pk.get("rain")
+        bits = []
+        if gg and gg["value"] >= 50:
+            bits.append(f"rajadas {n(gg['value'], 0, 'km/h')} {gg['from']}h–{gg['to']}h")
+        if rr and rr["value"] >= 2:
+            bits.append(f"chuva {n(rr['value'], 1, 'mm/h')} {rr['from']}h–{rr['to']}h")
+        if bits:
+            crit.append(f"{d['label'] if d['label'] in ('Hoje', 'Amanhã') else DIAS[d['date'].weekday()]} "
+                        f"{d['date']:%d/%m}: " + ", ".join(bits))
+    msgs = []
+    if top and (top.get("level") or (top.get("probability") or {}).get("1")):
+        lk, wr = top.get("likely") or {}, top.get("worst") or {}
+        nd = 1 if "Chuva" in top["metric"] else 0
+        msgs.append(("Mais crítico", f"{NOMES.get(top['metric'], top['metric'])}: mais provável "
+                     f"{n(lk.get('value'), nd, top.get('unit', ''))} ({when(lk.get('t'))}); pior cenário "
+                     f"{n(wr.get('value'), nd, top.get('unit', ''))} ({when(wr.get('t'))})."))
+    msgs.append(("Quando", "; ".join(crit) + "." if crit else "sem períodos críticos em terra nos próximos 3 dias."))
+    msgs.append(("Efeitos", " ".join(rs["pode"][:2])))
+    up = [i for i in nitems if i["status"] == "acima do previsto"]
+    conf = rs["confianca"].rstrip(".")
+    if nitems:
+        conf += f"; observado {ok} de {len(nitems)} dentro do previsto" + (
+            " (acima em " + ", ".join(sorted({i['label'].split(' (')[0].lower() for i in up})) + ")" if up else "")
+    msgs.append(("Confiança", conf + "."))
+    msgs.append(("Propomos", rs["propomos"]))
+    lw = 22 * mm
+    for head, body in msgs:
+        p.text(M, p.y, head, 8, True, NAVY)
+        lines = simpleSplit(body, "DV", 8, W - 2 * M - lw)
+        for ln in lines[:3]:
+            p.text(M + lw, p.y, ln, 8, False, "#1f1f1f")
+            p.y -= 3.5 * mm
+        p.y -= 0.6 * mm
+
+    # gráfico
+    try:
+        img = ImageReader(mini_chart(report, now, 7.4, 1.45))
+        iw, ih = img.getSize()
+        w = W - 2 * M
+        h = w * ih / iw
+        c.drawImage(img, M, p.y - h, w, h)
+        p.y -= h + 1.5 * mm
+    except Exception:  # noqa: BLE001
+        pass
+    c.setStrokeColor(colors.HexColor(NAVY))
+    c.setLineWidth(.8)
+    c.line(M, p.y, W - M, p.y)
+    p.y -= 4 * mm
+
+
 def build_pdf(report, now=None):
     _fonts()
     now = now or datetime.now(timezone.utc)
@@ -165,8 +354,10 @@ def build_pdf(report, now=None):
     days = daily(report, now)
 
     # ── Página 1 ──────────────────────────────────────────────────────────────────────────────────────────
-    p = Page(c, report, now, "Relatório técnico · períodos críticos, cenários e nowcast")
+    p = Page(c, report, now, "Relatório técnico · períodos críticos, cenários e nowcast",
+             "Relatório técnico · continuação")
     W, M = p.W, p.M
+    quick_read(p, report, items, days, now)
 
     # 1. Situação
     p.section("1. Situação e avisos")
@@ -286,11 +477,6 @@ def build_pdf(report, now=None):
                        ag.get("grade", "—") if isinstance(ag, dict) else str(ag)])
     p.table([34 * mm, 19 * mm, 19 * mm, 19 * mm, 22 * mm, 23 * mm, 23 * mm, W - 2 * M - 159 * mm], rows)
 
-    p.footer(1, 2)
-    c.showPage()
-
-    # ── Página 2 ──────────────────────────────────────────────────────────────────────────────────────────
-    p = Page(c, report, now, "Relatório técnico · evolução, observado e modelos")
 
     # 5. Gráfico 72 h
     p.section("5. Evolução nas próximas 72 h · mais provável (verde) e pior cenário (vermelho)")
@@ -299,9 +485,9 @@ def build_pdf(report, now=None):
         iw, ih = img.getSize()
         w = W - 2 * M
         h = w * ih / iw
-        if p.y - h > 14 * mm:
-            c.drawImage(img, M, p.y - h, w, h)
-            p.y -= h + 2 * mm
+        p.need(h + 4 * mm)
+        c.drawImage(img, M, p.y - h, w, h)
+        p.y -= h + 2 * mm
     except Exception:  # noqa: BLE001
         p.para("Gráfico indisponível nesta análise.")
     # 6. Nowcast
@@ -365,7 +551,7 @@ def build_pdf(report, now=None):
                  "baixa ou média em " + ", ".join(weak) + " — reavaliar nas próximas análises."))
     for ln in lines:
         p.para("• " + ln, 7.8)
-    p.footer(2, 2)
+    p.footer(p.page)
     c.showPage()
     c.save()
     return buf.getvalue()

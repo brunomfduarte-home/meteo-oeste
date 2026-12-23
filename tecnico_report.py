@@ -300,19 +300,19 @@ def warn_timeline(p, warns, now):
     rank = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
     start = datetime.combine(now.astimezone(LISBON).date(), datetime.min.time()).replace(tzinfo=LISBON)
     hours = 72
-    lw = 34 * mm
+    lw = 40 * mm
     gw = W - 2 * M - lw
     cw = gw / hours
-    rh = 4.3 * mm
+    rh = 6.2 * mm
     top = p.y
     # escala das horas
     for hh in range(0, hours + 1, 6):
         x = M + lw + hh * cw
         if hh < hours:
-            p.text(x + 0.4 * mm, top - 2.6 * mm, f"{hh % 24:02d}", 6.2, hh % 24 == 0, NAVY)
-    y = top - 4 * mm
+            p.text(x + 0.5 * mm, top - 3.2 * mm, f"{hh % 24:02d}h", 7.6, hh % 24 == 0, NAVY)
+    y = top - 5 * mm
     for name, key in TIMELINE:
-        p.text(M + 1 * mm, y - rh + 1.3 * mm, name, 7.2, False, "#1f1f1f")
+        p.text(M + 1 * mm, y - rh + 1.9 * mm, name, 8.6, False, "#1f1f1f")
         for hh in range(hours):
             t0 = start + timedelta(hours=hh)
             lv = 0
@@ -322,7 +322,7 @@ def warn_timeline(p, warns, now):
             c.setFillColor(colors.HexColor(LV_FILL[lv] if lv else TL_GREEN))
             c.setStrokeColor(colors.HexColor("#ffffff"))
             c.setLineWidth(.25)
-            c.rect(M + lw + hh * cw, y - rh + 0.4 * mm, cw, rh - 0.8 * mm, stroke=1, fill=1)
+            c.rect(M + lw + hh * cw, y - rh + 0.7 * mm, cw, rh - 1.4 * mm, stroke=1, fill=1)
         y -= rh
     # agora e separação dos dias
     nowx = M + lw + (now - start).total_seconds() / 3600 * cw
@@ -330,18 +330,18 @@ def warn_timeline(p, warns, now):
         x = M + lw + d * 24 * cw
         c.setStrokeColor(colors.HexColor("#1f1f1f"))
         c.setLineWidth(.8)
-        c.line(x, top - 3.4 * mm, x, y)
+        c.line(x, top - 4.2 * mm, x, y)
         if d < 3:
             day = (start + timedelta(days=d)).date()
-            p.text(x + 0.8 * mm, y - 3 * mm, f"{DIAS[day.weekday()]} {day:%d/%m}", 6.8, True, NAVY)
+            p.text(x + 1 * mm, y - 4 * mm, f"{DIAS[day.weekday()]} {day:%d/%m}", 8.6, True, NAVY)
     if M + lw <= nowx <= W - M:
         c.setStrokeColor(colors.HexColor("#1f6fd1"))
         c.setLineWidth(1)
         c.setDash(2, 1.5)
-        c.line(nowx, top - 3.4 * mm, nowx, y)
+        c.line(nowx, top - 4.2 * mm, nowx, y)
         c.setDash()
-        p.text(nowx, top + 0.8 * mm, "agora", 5.8, True, "#1f6fd1", "center")
-    p.y = y - 6 * mm
+        p.text(nowx, top + 1 * mm, "agora", 7, True, "#1f6fd1", "center")
+    p.y = y - 10 * mm
 
 
 def quick_read(p, report, items, days, now, title="LEITURA EM 30 SEGUNDOS", executive=False):
@@ -431,20 +431,20 @@ def quick_read(p, report, items, days, now, title="LEITURA EM 30 SEGUNDOS", exec
         conf += f"; observado {ok} de {len(nitems)} dentro do previsto" + (
             " (acima em " + ", ".join(sorted({i['label'].split(' (')[0].lower() for i in up})) + ")" if up else "")
 
-    lw = 22 * mm
+    lw = 24 * mm
     for head, body in msgs:
-        p.text(M, p.y, head, 8, True, NAVY)
-        for ln in rich_lines(c, body, 8, W - 2 * M - lw)[:3]:
-            draw_rich(c, M + lw, p.y, ln, 8, "#1f1f1f")
-            p.y -= 3.5 * mm
-        p.y -= 0.6 * mm
+        p.text(M, p.y, head, 8.8, True, NAVY)
+        for ln in rich_lines(c, body, 8.8, W - 2 * M - lw)[:3]:
+            draw_rich(c, M + lw, p.y, ln, 8.8, "#1f1f1f")
+            p.y -= 4.1 * mm
+        p.y -= 1.2 * mm
 
     if executive:
         p.y -= 1 * mm
         return
     # gráfico
     try:
-        img = ImageReader(mini_chart(report, now, 7.4, 1.45))
+        img = ImageReader(mini_chart(report, now, 7.4, 1.95))
         iw, ih = img.getSize()
         w = W - 2 * M
         h = w * ih / iw
@@ -476,8 +476,8 @@ def build_pdf(report, now=None):
     quick_read(p, report, items, days, now)
 
     # 1. Situação
-    p.section("1. Situação e avisos IPMA · distrito de Leiria · próximos 3 dias", h=48 * mm)
-    p.y -= 2 * mm
+    p.section("1. Situação e avisos IPMA · distrito de Leiria · próximos 3 dias", h=75 * mm)
+    p.y -= 4 * mm
     warns, stale = official_warnings(report)
     warn_timeline(p, warns, now)
     if stale:
@@ -489,9 +489,9 @@ def build_pdf(report, now=None):
         nums = re.findall(r"\d+(?:,\d+)?\s?(?:a\s\d+(?:,\d+)?\s?)?(?:km/h|metros|mm|°C|ºC)", desc)
         k = rank.get(w["level"], 1)
         c.setFillColor(colors.HexColor(LV_FILL[k]))
-        c.rect(M, p.y - 0.6 * mm, 3 * mm, 3 * mm, stroke=0, fill=1)
+        c.rect(M, p.y - 0.9 * mm, 4 * mm, 4 * mm, stroke=0, fill=1)
         p.para(f"{w['phenomenon']} {w['level'].lower()} · {when(w['start'])}–{when(w['end'])}"
-               + (f" · {', '.join(nums[:2]).replace('metros', 'm')}" if nums else ""), 7.6, 3.4 * mm, x=M + 5 * mm)
+               + (f" · {', '.join(nums[:2]).replace('metros', 'm')}" if nums else ""), 8.8, 5.2 * mm, x=M + 6.5 * mm)
     if not active:
         p.para("Sem avisos IPMA para o distrito de Leiria nos próximos dias.", 7.6)
     p.y -= 1 * mm

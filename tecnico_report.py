@@ -105,16 +105,37 @@ class Page:
         self.y -= 1.5 * mm
         self.text(self.M, self.y, s, 10, True, NAVY)
         self.y -= 4.3 * mm
+        self.last_section = (s, self.y, self.page)
+
+    def keep(self, h):
+        """Garante h de espaço; se o título da secção acabou de ser escrito, leva-o para a página seguinte."""
+        if self.y - h >= 16 * mm:
+            return
+        sec = getattr(self, "last_section", None)
+        orphan = sec and sec[1] == self.y and sec[2] == self.page
+        if orphan:  # tapa o título na página atual e repete-o na seguinte
+            self.c.setFillColor(colors.white)
+            self.c.rect(self.M - 1 * mm, self.y, self.W - 2 * self.M + 2 * mm, 6.5 * mm, stroke=0, fill=1)
+        self.need(self.H)
+        if orphan:
+            self.y -= 1.5 * mm
+            self.text(self.M, self.y, sec[0], 10, True, NAVY)
+            self.y -= 4.3 * mm
+            self.last_section = (sec[0], self.y, self.page)
 
     def para(self, s, size=7.8, lead=3.4 * mm, x=None, w=None, bold=False, color="#1f1f1f", hl=True):
         x = x if x is not None else self.M
         w = w or (self.W - self.M - x)
         if not hl:
             for ln in simpleSplit(s, "DVB" if bold else "DV", size, w):
+                if self.y < 16 * mm:
+                    self.need(self.H)
                 self.text(x, self.y, ln, size, bold, color)
                 self.y -= lead
             return
         for ln in rich_lines(self.c, s, size, w, bold):
+            if self.y < 16 * mm:
+                self.need(self.H)
             draw_rich(self.c, x, self.y, ln, size, color)
             self.y -= lead
 
@@ -122,12 +143,17 @@ class Page:
         """rows: listas de texto; fills: {(r, c): (fundo, texto)}."""
         c, M = self.c, self.M
         pad = 1.3 * mm
+        prepared = []
         for ri, row in enumerate(rows):
             bold_row = head and ri == 0
             cells = [simpleSplit(str(v), "DVB" if bold_row or ci == 0 else "DV", size, widths[ci] - 2 * pad)
                      if bold_row or ci == 0 else rich_lines(c, str(v), size, widths[ci] - 2 * pad, ci in bold_cols)
                      for ci, v in enumerate(row)]
-            h = max(len(x) for x in cells) * lead + 2 * pad - 0.4 * mm
+            prepared.append((bold_row, cells, max(len(x) for x in cells) * lead + 2 * pad - 0.4 * mm))
+        total = sum(h for *_, h in prepared) + 2 * mm
+        if total < self.H - 60 * mm:  # a tabela não se parte: passa inteira para a página seguinte
+            self.keep(total)
+        for ri, (bold_row, cells, h) in enumerate(prepared):
             if self.y - h < 16 * mm:
                 self.need(h + 20 * mm)
             x = M
@@ -249,6 +275,62 @@ def mini_chart(report, now, w_in, h_in):
     return buf
 
 
+TIMELINE = [("⚡ Trovoada", "trovoada"), ("≋ Agitação marítima", "agita"), ("☂ Precipitação", "precip"),
+            ("➔ Vento", "vento"), ("❄ Neve", "neve"), ("Tempo frio", "frio"), ("Tempo quente", "quente"),
+            ("Nevoeiro", "nevoeiro")]
+TL_GREEN = "#2ecc71"
+
+
+def warn_timeline(p, warns, now):
+    """Quadro de avisos ao estilo do IPMA: uma linha por fenómeno, 72 h em blocos horários coloridos."""
+    c, W, M = p.c, p.W, p.M
+    rank = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
+    start = datetime.combine(now.astimezone(LISBON).date(), datetime.min.time()).replace(tzinfo=LISBON)
+    hours = 72
+    lw = 34 * mm
+    gw = W - 2 * M - lw
+    cw = gw / hours
+    rh = 4.3 * mm
+    top = p.y
+    # escala das horas
+    for hh in range(0, hours + 1, 6):
+        x = M + lw + hh * cw
+        if hh < hours:
+            p.text(x + 0.4 * mm, top - 2.6 * mm, f"{hh % 24:02d}", 6.2, hh % 24 == 0, NAVY)
+    y = top - 4 * mm
+    for name, key in TIMELINE:
+        p.text(M + 1 * mm, y - rh + 1.3 * mm, name, 7.2, False, "#1f1f1f")
+        for hh in range(hours):
+            t0 = start + timedelta(hours=hh)
+            lv = 0
+            for w in warns:
+                if key in (w.get("phenomenon") or "").lower() and _t(w["start"]) < t0 + timedelta(hours=1) and _t(w["end"]) > t0:
+                    lv = max(lv, rank.get(w["level"], 1))
+            c.setFillColor(colors.HexColor(LV_FILL[lv] if lv else TL_GREEN))
+            c.setStrokeColor(colors.HexColor("#ffffff"))
+            c.setLineWidth(.25)
+            c.rect(M + lw + hh * cw, y - rh + 0.4 * mm, cw, rh - 0.8 * mm, stroke=1, fill=1)
+        y -= rh
+    # agora e separação dos dias
+    nowx = M + lw + (now - start).total_seconds() / 3600 * cw
+    for d in range(4):
+        x = M + lw + d * 24 * cw
+        c.setStrokeColor(colors.HexColor("#1f1f1f"))
+        c.setLineWidth(.8)
+        c.line(x, top - 3.4 * mm, x, y)
+        if d < 3:
+            day = (start + timedelta(days=d)).date()
+            p.text(x + 0.8 * mm, y - 3 * mm, f"{DIAS[day.weekday()]} {day:%d/%m}", 6.8, True, NAVY)
+    if M + lw <= nowx <= W - M:
+        c.setStrokeColor(colors.HexColor("#1f6fd1"))
+        c.setLineWidth(1)
+        c.setDash(2, 1.5)
+        c.line(nowx, top - 3.4 * mm, nowx, y)
+        c.setDash()
+        p.text(nowx, top + 0.8 * mm, "agora", 5.8, True, "#1f6fd1", "center")
+    p.y = y - 6 * mm
+
+
 def quick_read(p, report, items, days, now):
     """Leitura em 30 segundos: indicadores, mensagens-chave e gráfico (meia página)."""
     from linguagem import resumo
@@ -329,8 +411,7 @@ def quick_read(p, report, items, days, now):
     if nitems:
         conf += f"; observado {ok} de {len(nitems)} dentro do previsto" + (
             " (acima em " + ", ".join(sorted({i['label'].split(' (')[0].lower() for i in up})) + ")" if up else "")
-    msgs.append(("Confiança", conf + "."))
-    msgs.append(("Propomos", rs["propomos"]))
+
     lw = 22 * mm
     for head, body in msgs:
         p.text(M, p.y, head, 8, True, NAVY)
@@ -373,21 +454,25 @@ def build_pdf(report, now=None):
     quick_read(p, report, items, days, now)
 
     # 1. Situação
-    p.section("1. Situação e avisos")
+    p.section("1. Situação e avisos IPMA · distrito de Leiria · próximos 3 dias", h=48 * mm)
+    p.y -= 2 * mm
     warns, stale = official_warnings(report)
-    warns = [w for w in warns if _t(w["end"]) > now]
-    if not warns:
-        p.para("Sem avisos IPMA para o distrito de Leiria.")
-    rank = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
-    from realce import warning_card
-    for w in sorted(warns, key=lambda w: (-rank.get(w["level"], 0), w["start"]))[:4]:
-        p.need(16 * mm)
-        p.y = warning_card(c, M, p.y + 3 * mm, W - 2 * M, w, LISBON, desc_lines=3) - 2 * mm
+    warn_timeline(p, warns, now)
     if stale:
         p.para("IPMA indisponível nesta análise: últimos avisos conhecidos. Confirmar em ipma.pt.", color="#b03a2e")
-    watch = report.get("watch") or {}
-    if watch.get("active"):
-        p.para("Vigilância reforçada ativa: análise a cada 15 min.", 7.4, color="#444444", hl=False)
+    rank = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
+    active = [w for w in warns if _t(w["end"]) > now]
+    for w in sorted(active, key=lambda w: (-rank.get(w["level"], 0), w["start"]))[:5]:
+        desc = (w.get("description") or "").split(".")[0].strip()
+        nums = re.findall(r"\d+(?:,\d+)?\s?(?:a\s\d+(?:,\d+)?\s?)?(?:km/h|metros|mm|°C|ºC)", desc)
+        k = rank.get(w["level"], 1)
+        c.setFillColor(colors.HexColor(LV_FILL[k]))
+        c.rect(M, p.y - 0.6 * mm, 3 * mm, 3 * mm, stroke=0, fill=1)
+        p.para(f"{w['phenomenon']} {w['level'].lower()} · {when(w['start'])}–{when(w['end'])}"
+               + (f" · {', '.join(nums[:2]).replace('metros', 'm')}" if nums else ""), 7.6, 3.4 * mm, x=M + 5 * mm)
+    if not active:
+        p.para("Sem avisos IPMA para o distrito de Leiria nos próximos dias.", 7.6)
+    p.y -= 1 * mm
 
     # 2. Cenários
     p.section("2. Cenário mais provável e pior cenário · próximas 72 h")

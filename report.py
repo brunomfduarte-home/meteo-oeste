@@ -283,8 +283,7 @@ def build_pdf(report, now=None):
     rs = resumo(report, days, all_w0, now)
     lv = rs["nivel"]
     tw = W - 2 * M - 9 * mm
-    blocks = [("O que esperar", rs["dias"]), ("O que pode acontecer", rs["pode"]),
-              ("O que propomos", [rs["propomos"]]), ("Confiança", [rs["confianca"]])]
+    blocks = [("O que esperar", rs["dias"]), ("O que pode acontecer", rs["pode"])]
     lines = []
     from realce import draw_rich, rich_lines
     for head, items_ in blocks:

@@ -1,5 +1,5 @@
 """Frases simples para o executivo municipal e efeitos expectáveis por fenómeno e nível (IPMA)."""
-REPORTS_VERSION = "2026-12-24a"  # tem de coincidir com app.py
+REPORTS_VERSION = "2026-12-24b"  # tem de coincidir com app.py
 from datetime import datetime
 
 DIAS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]

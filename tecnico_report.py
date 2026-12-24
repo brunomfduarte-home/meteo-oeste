@@ -1,6 +1,6 @@
 """Relatório técnico (2 páginas A4): períodos críticos, efeitos expectáveis, cenário mais provável e pior cenário,
 concordância dos modelos e comparação com o observado (nowcast)."""
-REPORTS_VERSION = "2026-12-24a"  # tem de coincidir com app.py
+REPORTS_VERSION = "2026-12-24b"  # tem de coincidir com app.py
 import io
 from datetime import datetime, timedelta, timezone
 

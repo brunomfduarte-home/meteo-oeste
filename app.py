@@ -214,7 +214,7 @@ def setting(key):
         return ""
 
 
-REPORTS_VERSION = "2026-12-23c"  # mudar sempre que os relatórios mudam
+REPORTS_VERSION = "2026-12-24a"  # mudar sempre que os relatórios mudam
 
 
 def _fresh(*mods):

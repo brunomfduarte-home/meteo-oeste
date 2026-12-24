@@ -1,5 +1,5 @@
 """Texto com negrito automático em valores, intensidades e horas (PDF)."""
-REPORTS_VERSION = "2026-12-23c"  # tem de coincidir com app.py
+REPORTS_VERSION = "2026-12-24a"  # tem de coincidir com app.py
 from reportlab.lib import colors
 import re
 
@@ -10,7 +10,7 @@ BOLD = re.compile(
     r"|\d{1,2}h\s?[–-]\s?\d{1,2}h"
     r"|(?:às|das|até às)\s\d{1,2}h"
     r"|\d{2}/\d{2}\s\d{2}h"
-    r"|\b(?:muito forte|forte|moderad[oa]|fraco|fraca|amarelo|laranja|vermelho|Amarelo|Laranja|Vermelho)\b)")
+    r"|\b(?:seco|trovoada|muito forte|forte|moderad[oa]|fraco|fraca|amarelo|laranja|vermelho|Amarelo|Laranja|Vermelho)\b)")
 
 
 def rich(s):

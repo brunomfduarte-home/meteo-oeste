@@ -6,7 +6,7 @@
 - Antevisão a 7 dias e últimas 24 h observadas (estações IPMA) com previsto vs observado.
 - Medidas de autoproteção para a organização, ajustadas aos fenómenos previstos.
 """
-REPORTS_VERSION = "2026-12-24b"  # tem de coincidir com app.py
+REPORTS_VERSION = "2026-12-27a"  # tem de coincidir com app.py
 import io
 import statistics
 from datetime import datetime, timedelta, timezone
@@ -415,7 +415,7 @@ def previsao_geral(report, days, all_rows, now_):
         bits.append(f"{w_rain(tot)} ({_n(tot)} mm no total), sobretudo {', '.join(dname(d) for d in wet)}"
                     + (f", mais forte {dname(dmax)} às {rmax['h']}h" if (rmax.get("rain") or 0) >= 1 else ""))
     dg, rg = max(allr, key=lambda z: z[1]["gust"])
-    bits.append(f"{w_wind(rg['gust'])}, rajadas até {_n(rg['gust'])} km/h ({dname(dg)} às {rg['h']}h)")
+    bits.append(f"{w_wind(rg['gust'])}, rajadas até {_n(rg['gust'])} km/h (pico {dname(dg)} às {rg['h']}h)")
     t = [r["temp"] for _, r in allr if r.get("temp") is not None]
     fe = [r["feels"] for _, r in allr if r.get("feels") is not None]
     if t:
@@ -854,6 +854,32 @@ def _window(rows, test):
     return f"{min(hs)}h–{max(hs) + 1}h"
 
 
+def _spans(rows, test):
+    """Períodos seguidos em que o critério se verifica: "das 10h às 13h e das 16h às 20h"."""
+    spans = []
+    for h in sorted(r["h"] for r in rows if test(r)):
+        if spans and spans[-1][1] == h:
+            spans[-1][1] = h + 1
+        else:
+            spans.append([h, h + 1])
+    out = [f"das {a}h às {b}h" for a, b in spans]
+    return ", ".join(out[:-1]) + (" e " if len(out) > 1 else "") + out[-1] if out else ""
+
+
+def gust_when(rows):
+    """Distingue a hora do pico do período em que as rajadas atingem o critério do nível."""
+    g = lambda r: round(r.get("gust") or 0)
+    top = max(rows, key=lambda r: r.get("gust") or 0, default=None)
+    if top is None or not g(top):
+        return ""
+    out = f" (pico às {top['h']}h)"
+    lv = grid_level("gust", g(top))
+    if lv:
+        lo = GRID["gust"][lv - 1]
+        out += f"; {lo} km/h ou mais {_spans(rows, lambda r: g(r) >= lo)}"
+    return out
+
+
 def antecedent_rain(report, day, h0):
     """Chuva nas 48 h antes do início do evento (mediana dos modelos; para trás da janela do meteograma usa
     o acumulado guardado em rain_before_24h)."""
@@ -939,15 +965,17 @@ def decision(rows, warn, antecedent=None):
                 "actions": ["Realizar como previsto, vigiando as estruturas, com o plano de segurança habitual."]}
     hz.sort(key=lambda z: -z[0])
     top = hz[:2]
-    risks = []
-    for lv, k, v, _ in top:
+    risks, detail = [], []
+    for lv, k, v, per in top:
         t = TEXT[k][lv][0].format(v=v)
         if off.get(k) and k != "storm":
             t += f" (aviso {LEVEL_NAME[off[k]]} IPMA)"
         if k == "rain6" and wet:
             t += f" (terreno já com {f(antecedent)} mm nas 48 h antes)"
         risks.append(t)
+        detail.append(t + (gust_when(rows) if k == "gust" else f" ({per})" if per else ""))
     return {"level": hz[0][0], "risk": " · ".join(risks),
+            "detail": ". ".join(detail),  # cada risco com o seu próprio período
             "period": " · ".join(dict.fromkeys(p_ for *_, p_ in top if p_)) or "todo o horário do evento",
             "effects": "; ".join(TEXT[k][lv][1] for lv, k, *_ in top).capitalize() + ".",
             "actions": [TEXT[k][lv][2] for lv, k, *_ in top]}
@@ -1070,7 +1098,7 @@ def _build_pdf(report, start_day=None, h0=10, h1=21, now=None):
         dec = decision(live, warnings_for(report, d), antecedent_rain(report, d, live[0]["h"] if live else h0))
         word, col, tc = DECISION[dec["level"]]
         if dec["level"]:
-            line = f"{dec['risk']} · {dec['period']}. {dec['actions'][0]}"
+            line = f"{dec['detail']}. {dec['actions'][0]}"
         else:
             line = "Sem risco meteorológico relevante: realizar como previsto, vigiando as estruturas."
         tx = M + lw + bw + 4 * mm

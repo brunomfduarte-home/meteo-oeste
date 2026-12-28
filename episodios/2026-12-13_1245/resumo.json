@@ -1,8 +1,8 @@
 {
   "id": "2026-12-13_1245",
   "start": "2026-12-13T12:45:31.672082+00:00",
-  "end": "2026-12-28T19:30:56.317888+00:00",
-  "records": 1488,
+  "end": "2026-12-28T19:45:42.733995+00:00",
+  "records": 1489,
   "max_level": "Vermelho",
   "title": "Agitação Marítima, Chuva 1h, Rajada, Vento · máximo Vermelho",
   "metrics": {
@@ -84,7 +84,14 @@
       "lead_hours": 61
     }
   ],
-  "early_warnings": [],
+  "early_warnings": [
+    {
+      "at": "2026-12-28T19:45:42.733995+00:00",
+      "metric": "Agitação Marítima",
+      "level": "Laranja",
+      "text": "Agitação Marítima: Laranja possível · mais gravoso 5.1 m · probabilidade ≥ Laranja 0% · pico ~31/12 18:00 WET"
+    }
+  ],
   "official": [
     {
       "phenomenon": "Agitação Marítima",

@@ -16,7 +16,7 @@ Definidos em `params.py`, com os critérios do IPMA para o distrito de Leiria:
 | Nevoeiro | duração ≥48 / ≥72 / ≥96 h | horas seguidas com visibilidade < 1000 m |
 | Tempo quente (Leiria) | Tmax 31–35 / 36–40 / >40 °C durante ≥ 48 h | Tmax diária em 2 dias seguidos |
 | Tempo frio (Leiria) | Tmin −1 a −3 / −4 a −6 / < −6 °C durante ≥ 48 h | Tmin diária em 2 dias seguidos |
-| Agitação marítima | altura significativa 4–5 / 5–7 / >7 m | MF-Wave, ECMWF WAM e GFS-Wave ao largo da Foz do Arelho |
+| Agitação marítima | potência das ondas (Hs² × T/2) 80–150 / 150–350 / >350 kW/m | MF-Wave, ECMWF WAM e GFS-Wave ao largo da Foz do Arelho |
 
 Toque ou clique num ponto de um meteograma: aparece uma linha vertical nessa hora e, por baixo, os valores dessa hora (cada modelo, o observado e o resumo de todos os parâmetros, com o mais provável e o mais gravoso). Duplo toque para limpar.
 

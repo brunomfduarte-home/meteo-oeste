@@ -1,7 +1,7 @@
 """Séries horárias para os meteogramas (de -24 h a +168 h) em Óbidos.
 
 Uma série por parâmetro dos avisos IPMA (ver params.SERIES): rajada, vento médio, chuva em 1 e 6 h,
-CAPE (trovoada), temperatura, visibilidade (nevoeiro), neve em 24 h e altura das ondas.
+CAPE (trovoada), temperatura, visibilidade (nevoeiro), neve em 24 h, potência e altura das ondas.
 
 - Determinísticos: uma linha por modelo.
 - Ensembles (ECMWF ENS + NOAA GEFS, membros agrupados): percentis 10, 50 e 90, máximo e mínimo.

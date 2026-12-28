@@ -1,7 +1,7 @@
 """Parâmetros dos avisos meteorológicos do IPMA (Portugal continental, distrito de Leiria).
 
 Critérios: https://www.ipma.pt/pt/enciclopedia/otempo/sam/index.html?page=criterios.xml
-(confirmados a 17/12/2026)
+(confirmados a 28/12/2026)
 
 - Vento: o critério do continente é a RAJADA MÁXIMA (70–90 / 91–130 / >130 km/h, litoral).
   O vento médio é mostrado à parte, só como informação (não há critério IPMA no continente).
@@ -13,7 +13,9 @@ Critérios: https://www.ipma.pt/pt/enciclopedia/otempo/sam/index.html?page=crite
 - Nevoeiro: duração ≥ 48 / ≥ 72 / ≥ 96 h (aqui horas seguidas com visibilidade < 1000 m).
 - Tempo quente (Leiria): Tmax 31–35 / 36–40 / >40 °C durante pelo menos 48 h.
 - Tempo frio (Leiria): Tmin −1 a −3 / −4 a −6 / < −6 °C durante pelo menos 48 h.
-- Agitação marítima: altura significativa 4–5 / 5–7 / >7 m.
+- Agitação marítima (critério de 17/12/2026): potência das ondas, Hs² × T/2, com T = período de pico.
+  Costa ocidental: 80–150 / 150–350 / >350 kW/m. O IPMA baixa o vermelho para 300 kW/m quando a maré
+  passa de 3,5 m em Cascais; aqui isso não é calculado.
 """
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -58,17 +60,18 @@ METRICS = {
                        thr=(-1, -4, -6), cmp=("ge", "ge", "gt"), down=True, phen=("tempo frio",),
                        group="atm", ens=True, crit="Tmin ≥ 48 h: −1 a −3 / −4 a −6 / < −6 °C (Leiria)",
                        watch=1),
-    "Agitação Marítima": dict(label="Agitação marítima · altura significativa", unit="m", kind="max",
-                              var="wave_height", thr=(4, 5, 7), cmp=("ge", "gt", "gt"),
+    "Agitação Marítima": dict(label="Agitação marítima · potência das ondas", unit="kW/m", kind="max",
+                              var="wave_power", thr=(80, 150, 350), cmp=("ge", "gt", "gt"),
                               phen=("agitação", "agitacao"), group="marine", ens=False,
-                              crit="Altura significativa: 4–5 / 5–7 / >7 m", watch=3.5),
+                              crit="Potência das ondas (Hs² × T/2): 80–150 / 150–350 / >350 kW/m", watch=60),
 }
 
 # Variáveis pedidas ao Open-Meteo e unidades esperadas
 ATM_VARS = {"precipitation": "mm", "wind_gusts_10m": "km/h", "wind_speed_10m": "km/h", "temperature_2m": "°C",
             "snowfall": "cm", "visibility": "m", "cape": "J/kg", "wind_direction_10m": "°",
             "apparent_temperature": "°C"}
-MARINE_VARS = {"wave_height": "m", "swell_wave_height": "m", "wave_period": "s", "wave_direction": "°"}
+MARINE_VARS = {"wave_height": "m", "swell_wave_height": "m", "wave_period": "s", "wave_peak_period": "s",
+               "wave_direction": "°"}
 SIGNED = {"temperature_2m", "apparent_temperature"}  # variáveis que podem ser negativas
 
 # Séries dos meteogramas: chave, título, unidade, variável, transformação, métrica associada, referência
@@ -82,9 +85,28 @@ SERIES = [
     ("Temperatura", "🌡️ Temperatura a 2 m", "°C", "temperature_2m", "raw", ("Tempo Quente", "Tempo Frio"), None),
     ("Visibilidade", "🌫️ Nevoeiro · visibilidade", "m", "visibility", "raw", (), (FOG_VIS, "nevoeiro (< 1 km)")),
     ("Neve 24h", "🌨️ Neve · acumulação em 24 h", "cm", "snowfall", "sum24", ("Neve",), None),
-    ("Ondas", "🌊 Agitação marítima · altura significativa", "m", "wave_height", "raw", ("Agitação Marítima",), None),
+    ("Potência das ondas", "🌊 Agitação marítima · potência das ondas (critério IPMA)", "kW/m", "wave_power", "raw",
+     ("Agitação Marítima",), None),
+    ("Ondas", "🌊 Ondas · altura significativa (sem critério próprio)", "m", "wave_height", "raw", (), None),
 ]
 PROB_SERIES = {"Rajada": "Rajada", "Chuva 6h": "Chuva 6h", "Neve 24h": "Neve"}  # probabilidade horária
+
+
+def peak_period(name, data, t):
+    """Período de pico (s). Só o ECMWF WAM o publica com esse nome. O período do GFS-Wave (PERPW) já é o de
+    pico; os do MF-Wave (VTM10) e do ECMWF (mwp) são de energia, cerca de 0,9 vezes o de pico (JONSWAP)."""
+    tp = ((data.get("wave_peak_period") or {}).get(0) or {}).get(t)
+    if tp:
+        return tp
+    tm = ((data.get("wave_period") or {}).get(0) or {}).get(t)
+    return None if not tm else tm if name == "GFS-Wave" else tm / 0.9
+
+
+def wave_power(name, data):
+    """Potência das ondas (kW/m) hora a hora, pela fórmula do IPMA: Hs² × T/2."""
+    heights = (data.get("wave_height") or {}).get(0) or {}
+    out = {t: h * h * tp / 2 for t, h in heights.items() if (tp := peak_period(name, data, t))}
+    return {0: out} if out else {}
 
 
 def has_levels(key):

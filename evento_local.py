@@ -50,6 +50,14 @@ def previsao(report, lat, lon, now=None):
     if sum(not sm.SOURCES[n][2] for n in loaded) < 2:
         raise ValueError("Previsão indisponível para este local")
     mg = meteogram.build(loaded, sm.SOURCES, now, sm.N_EXPECTED)
+    # ondas: as da análise da costa, acertadas à hora de início desta (podem diferir uma hora)
+    antes = report.get("meteogram") or {}
+    pos = {sm.dt(t): k for k, t in enumerate(antes.get("times") or [])}
+    idx = [pos.get(sm.dt(t)) for t in mg["times"]]
+    for nome, (servico, _, _) in sm.SOURCES.items():
+        if servico == "marine" and nome in (antes.get("deterministic") or {}):
+            mg["deterministic"][nome] = {chave: [vs[k] if k is not None and k < len(vs) else None for k in idx]
+                                         for chave, vs in antes["deterministic"][nome].items()}
     avaliado = risk.assess(sys.modules[sm.__name__], loaded, now, report.get("warnings"), None)
     mar = [i for i in (report.get("risk") or {}).get("items", []) if i["metric"] == "Agitação Marítima"]
     avaliado["items"] = [i for i in avaliado["items"] if i["metric"] != "Agitação Marítima"] + mar

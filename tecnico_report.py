@@ -496,7 +496,7 @@ def build_pdf(report, now=None):
     p = Page(c, report, now, "Relatório técnico · períodos críticos, cenários e nowcast",
              "Relatório técnico · continuação")
     W, M = p.W, p.M
-    p.text(M, p.y, "Avisos meteorológicos · IPMA e previsão a 72 h", 11, True, NAVY)
+    p.text(M, p.y, "Avisos meteorológicos · emitidos e previstos", 11, True, NAVY)
     p.y = desenhar(c, report, now, M, p.y - 3 * mm, W - 2 * M) - 3 * mm
     quick_read(p, report, items, days, now)
 

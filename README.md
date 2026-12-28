@@ -99,3 +99,9 @@ Accept: application/vnd.github+json
 Agende o disparo **de 15 em 15 minutos**: a vigilância reforçada depende disso.
 
 Para testar as trajetórias sem tempestade em curso: Actions → *Meteorologia SMPC Óbidos* → *Run workflow* → assinalar «Calcular trajetórias».
+
+## Antevisão de avisos e certeza
+
+`antevisao_avisos.py` escreve, nos três relatórios e no destaque do painel (`destaque.py`), os avisos do IPMA emitidos e as previsões «com critérios para aviso meteorológico». Uma previsão só é anunciada quando é muito provável, pela regra de `certeza.py`: probabilidade média dos ensembles de 80 % ou mais e a maioria dos modelos no mesmo nível; sem ensembles (ondas, chuva em 1 h), 80 % ou mais dos modelos, com um mínimo de três. Os valores mudam-se no topo desse ficheiro. A análise grava o resultado em `certain` (por parâmetro, até às 72 h) e em `trend` (das 72 h às 168 h, `tendencia.py`). O nome da tempestade (`tempestade.py`) só aparece quando consta de um comunicado do IPMA em vigor para o continente.
+
+No relatório de eventos escolhem-se o período (horas, dia, noite ou ambos), a inclusão da agitação marítima e o local, no mapa; por defeito, a cerca da muralha da vila de Óbidos.

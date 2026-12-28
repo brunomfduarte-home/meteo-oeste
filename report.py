@@ -305,7 +305,7 @@ def build_pdf(report, now=None):
         return y_ - 3 * mm
 
     y -= 7 * mm
-    y = heading("Avisos meteorológicos · IPMA e previsão a 72 h", y)
+    y = heading("Avisos meteorológicos · emitidos e previstos", y)
     y = desenhar(c, report, now, M, y, W - 2 * M)
 
     y -= 5 * mm
@@ -385,6 +385,8 @@ def build_pdf(report, now=None):
         w = W - 2 * M
         h = w * ih / iw
         room = y - 52 * mm  # espaço para a antevisão a 7 dias e o rodapé
+        if room < 18 * mm:  # sem espaço para um gráfico legível: o quadro dos 7 dias tem prioridade
+            raise ValueError("sem espaço")
         if h > room:
             w, h = w * room / h, room
         c.drawImage(img, M + (W - 2 * M - w) / 2, y - h, w, h)

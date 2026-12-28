@@ -1126,6 +1126,14 @@ def _build_pdf(report, start_day=None, period=(10, 21), now=None, sea=False, pla
         rows = hourly(report, d, h0, h1)
         data.append((d, name, h0, h1, hrs, [r for r in rows if r["h"] >= hour_from(now, d)] or rows))
 
+    pages = [1]
+
+    def new_page():
+        nonlocal y
+        c.showPage()
+        pages[0] += 1
+        y = H - M - 6 * mm
+
     def sea_level(d, a_, b_):
         t0 = datetime(d.year, d.month, d.day, tzinfo=LISBON)
         return nivel_mar(report, t0 + timedelta(hours=a_), t0 + timedelta(hours=b_ + 1)) if sea else 0
@@ -1135,7 +1143,7 @@ def _build_pdf(report, start_day=None, period=(10, 21), now=None, sea=False, pla
         return y_ - 3 * mm
 
     y -= 4 * mm + E
-    y = heading("Avisos meteorológicos · IPMA e previsão a 72 h", y)
+    y = heading("Avisos meteorológicos · emitidos e previstos", y)
     y = desenhar(c, report, now, M, y, W - 2 * M, mar=sea)
 
     # Previsão geral
@@ -1170,6 +1178,8 @@ def _build_pdf(report, start_day=None, period=(10, 21), now=None, sea=False, pla
         tw = W - M - tx
         lines = rich_lines(c, line, small, tw)
         hgt = max(big, 4 * mm + lead * len(lines)) + E
+        if y - hgt < 17 * mm:
+            new_page()
         c.setFillColor(colors.HexColor("#f5f7fa" if k % 2 == 0 else "#ffffff"))
         c.rect(M, y - hgt, W - 2 * M, hgt, stroke=0, fill=1)
         off_ = (d - today).days
@@ -1195,8 +1205,7 @@ def _build_pdf(report, start_day=None, period=(10, 21), now=None, sea=False, pla
     week = daily(report, now, 7)
     ch = 13 * mm + LAYOUT["extra"]
     if y - (ch + 5 * mm) * n < 17 * mm:  # muitos avisos e textos longos: continua noutra página
-        c.showPage()
-        y = H - M - 6 * mm
+        new_page()
     for p_ in range(n if week else 0):
         name = periods(today, period, place)[p_][0]
         text(c, M, y, ("Antevisão a 7 dias · proposta para o horário do evento "
@@ -1251,7 +1260,7 @@ def _build_pdf(report, start_day=None, period=(10, 21), now=None, sea=False, pla
                           "critérios de aviso vermelho"))
     rh = 3.4 * mm
     top_ = 15 * mm + rh * len(crit_rows) + 4 * mm
-    LAYOUT["free"] = y - (top_ + 4 * mm)
+    LAYOUT["free"] = y - (top_ + 4 * mm) if pages[0] == 1 else 0
     if y > top_ + 2 * mm:
         text(c, M, top_ - 1 * mm, ("Critérios do SMPC para eventos ao ar livre" if MODE["name"] == "smpc" else
                                   "Critérios: avisos IPMA") + " · basta um critério para aplicar a coluna · vale o "

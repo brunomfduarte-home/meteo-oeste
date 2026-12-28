@@ -17,6 +17,7 @@ import official as official_mod
 import params
 import ui
 import eventos_ui
+import destaque
 import eventos_opcoes
 
 # O Streamlit Cloud pode manter em memória versões antigas dos módulos depois de uma atualização do código:
@@ -316,6 +317,10 @@ def panel():
 
     warnings = report["warnings"]
     stamp = f"{dt(report['generatedAt']).astimezone(LISBON):%Y%m%d-%H%M}"
+    try:
+        destaque.mostrar(report)
+    except Exception as error:  # noqa: BLE001 - o destaque não pode parar o painel
+        st.warning(f"Antevisão de avisos indisponível nesta análise ({type(error).__name__}). Consulte o IPMA.")
     col_exec, col_event, col_tec = st.columns(3, vertical_alignment="center")
     with col_exec:
         try:

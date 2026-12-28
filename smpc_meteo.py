@@ -12,6 +12,7 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 import archive
+import certeza
 import meteogram
 import nowcast
 import observations
@@ -20,6 +21,7 @@ import official as official_mod
 import risk
 import storm
 import tempestade
+import tendencia
 
 UTC = timezone.utc
 H = timedelta(hours=1)
@@ -304,7 +306,14 @@ def run(previous, now=None, tracks=True, force_storm=False):
     except Exception as error:
         report["meteogram"] = None
         issues["Meteogramas"] = str(error)
+    try:
+        report["trend"] = tendencia.calcular(report, now)  # possíveis avisos das 72 h às 168 h
+    except Exception as error:
+        report["trend"] = None
+        issues["Tendência"] = str(error)
     report["risk"] = risk.assess(sys.modules[__name__], loaded, now, official, observed)
+    for item in report["risk"]["items"]:
+        item["certain"] = certeza.nivel(item)  # nível que se pode anunciar (critério de certeza)
     try:
         report["nowcast"] = nowcast.verify(observed, report.get("meteogram"), now)
         nowcast.attach(report["risk"], report["nowcast"])

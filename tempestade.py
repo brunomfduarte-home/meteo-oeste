@@ -58,7 +58,7 @@ def ler(pagina, now):
 def collect(now, previous=None):
     """(tempestade ou None, erro ou None). Se o IPMA não responder, mantém o último nome lido há menos de 12 h."""
     try:
-        with urlopen(Request(URL, headers={"User-Agent": "SMPC-Obidos-meteo/1.0"}), timeout=15) as r:
+        with urlopen(Request(URL, headers={"User-Agent": "weather-report/1.0"}), timeout=15) as r:
             found = ler(r.read().decode("utf-8", "replace"), now)
         return ({**found, "em": now.isoformat()} if found else None), None
     except Exception as error:  # noqa: BLE001 - o nome é informação extra: nunca pode parar a análise

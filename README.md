@@ -59,6 +59,8 @@ Sem estes segredos não é publicado nada no canal público. Antes de os configu
 
 ## Secrets (Settings → Secrets and variables → Actions)
 
+Desde 28/12/2026 os alertas dos técnicos saem no Telegram, pelo assistente do SMPC, que lê os dados publicados por esta tarefa. O workflow deixou de passar o tópico ntfy aos alertas.
+
 | Secret | Uso |
 |---|---|
 | `SMPC_NTFY_TOPIC` | Tópico ntfy. Use um nome longo e difícil de adivinhar: num servidor público, qualquer pessoa que saiba o nome pode ler e publicar no tópico |

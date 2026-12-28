@@ -92,12 +92,11 @@ jobs:
           # Um único commit sem histórico: evita acumular um commit por hora no repositório.
           commit=$(git commit-tree "$tree" -m "Reanálise meteorológica de Óbidos")
           retry git push --force origin "$commit:$branch"
-      - name: Enviar alertas (ntfy / Telegram)
+      # Desde 28/12/2026 os técnicos recebem estes alertas no Telegram, pelo assistente do SMPC, e não pelo ntfy.
+      # Para voltar ao ntfy, repor aqui e nos passos de incêndio e de queimas: SMPC_NTFY_TOPIC, _SERVER e _TOKEN.
+      - name: Enviar alertas (canais configurados)
         if: steps.reanalise.outputs.skip != 'true'
         env:
-          SMPC_NTFY_TOPIC: ${{ secrets.SMPC_NTFY_TOPIC }}
-          SMPC_NTFY_SERVER: ${{ secrets.SMPC_NTFY_SERVER }}
-          SMPC_NTFY_TOKEN: ${{ secrets.SMPC_NTFY_TOKEN }}
           SMPC_TELEGRAM_TOKEN: ${{ secrets.SMPC_TELEGRAM_TOKEN }}
           SMPC_TELEGRAM_CHAT: ${{ secrets.SMPC_TELEGRAM_CHAT }}
           SMPC_PUBLIC_TELEGRAM_TOKEN: ${{ secrets.SMPC_PUBLIC_TELEGRAM_TOKEN }}
@@ -193,9 +192,6 @@ jobs:
         if: steps.fogo.outcome == 'success'
         continue-on-error: true
         env:
-          SMPC_NTFY_TOPIC: ${{ secrets.SMPC_NTFY_TOPIC }}
-          SMPC_NTFY_SERVER: ${{ secrets.SMPC_NTFY_SERVER }}
-          SMPC_NTFY_TOKEN: ${{ secrets.SMPC_NTFY_TOKEN }}
           SMPC_TELEGRAM_TOKEN: ${{ secrets.SMPC_TELEGRAM_TOKEN }}
           SMPC_TELEGRAM_CHAT: ${{ secrets.SMPC_TELEGRAM_CHAT }}
           SMPC_TEST_ALERT: ${{ inputs.testar_alerta }}
@@ -244,9 +240,6 @@ jobs:
         if: steps.queimas.outcome == 'success'
         continue-on-error: true
         env:
-          SMPC_NTFY_TOPIC: ${{ secrets.SMPC_NTFY_TOPIC }}
-          SMPC_NTFY_SERVER: ${{ secrets.SMPC_NTFY_SERVER }}
-          SMPC_NTFY_TOKEN: ${{ secrets.SMPC_NTFY_TOKEN }}
           SMPC_TELEGRAM_TOKEN: ${{ secrets.SMPC_TELEGRAM_TOKEN }}
           SMPC_TELEGRAM_CHAT: ${{ secrets.SMPC_TELEGRAM_CHAT }}
         run: |

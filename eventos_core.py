@@ -21,7 +21,7 @@ def week(report, days=7):
             rows = [r for r in rows if r["h"] >= now.hour] or rows
         if not rows:
             continue
-        dec = ev.decision(rows, ev.warnings_for(report, d), ev.antecedent_rain(report, d, rows[0]["h"]))
+        dec = ev.decision(rows, ev.period_warnings(report, d, rows[0]["h"], H1), ev.antecedent_rain(report, d, rows[0]["h"]))
         temps = [r["temp"] for r in rows if r.get("temp") is not None]
         out.append({"date": d, "k": k, "dec": dec, "gust": max(r["gust"] for r in rows),
                     "rain": sum(r.get("rain") or 0 for r in rows),

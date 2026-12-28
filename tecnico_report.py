@@ -1,6 +1,6 @@
 """Relatório técnico (2 páginas A4): períodos críticos, efeitos expectáveis, cenário mais provável e pior cenário,
 concordância dos modelos e comparação com o observado (nowcast)."""
-REPORTS_VERSION = "2026-12-27b"  # tem de coincidir com app.py
+REPORTS_VERSION = "2026-12-28a"  # tem de coincidir com app.py
 import io
 from datetime import datetime, timedelta, timezone
 
@@ -11,6 +11,7 @@ from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.pdfgen import canvas
 
 import params
+from antevisao_avisos import desenhar
 from diario import _t, daily
 from linguagem import EFEITOS, MEDIDAS, NOMES
 from report import LEVEL_COLOR, LOGOS, NAVY, _chart, _fonts, official_warnings
@@ -495,6 +496,8 @@ def build_pdf(report, now=None):
     p = Page(c, report, now, "Relatório técnico · períodos críticos, cenários e nowcast",
              "Relatório técnico · continuação")
     W, M = p.W, p.M
+    p.text(M, p.y, "Avisos meteorológicos · IPMA e previsão a 72 h", 11, True, NAVY)
+    p.y = desenhar(c, report, now, M, p.y - 3 * mm, W - 2 * M) - 3 * mm
     quick_read(p, report, items, days, now)
 
     # 1. Situação
@@ -504,17 +507,7 @@ def build_pdf(report, now=None):
     warn_timeline(p, warns, now)
     if stale:
         p.para("IPMA indisponível nesta análise: últimos avisos conhecidos. Confirmar em ipma.pt.", color="#b03a2e")
-    rank = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
-    active = [w for w in warns if _t(w["end"]) > now]
-    for w in sorted(active, key=lambda w: (-rank.get(w["level"], 0), w["start"]))[:5]:
-        desc = (w.get("description") or "").split(".")[0].strip()
-        nums = re.findall(r"\d+(?:,\d+)?\s?(?:a\s\d+(?:,\d+)?\s?)?(?:km/h|metros|mm|°C|ºC)", desc)
-        k = rank.get(w["level"], 1)
-        c.setFillColor(colors.HexColor(LV_FILL[k]))
-        c.rect(M, p.y - 0.9 * mm, 4 * mm, 4 * mm, stroke=0, fill=1)
-        p.para(f"{w['phenomenon']} {w['level'].lower()} · {when(w['start'])}–{when(w['end'])}"
-               + (f" · {', '.join(nums[:2]).replace('metros', 'm')}" if nums else ""), 8.8, 5.2 * mm, x=M + 6.5 * mm)
-    if not active:
+    if not any(_t(w["end"]) > now for w in warns):
         p.para("Sem avisos IPMA para o distrito de Leiria nos próximos dias.", 7.6)
     p.y -= 1 * mm
 

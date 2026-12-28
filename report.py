@@ -4,7 +4,7 @@ Informação direta e resumida: frase de estado, avisos IPMA em vigor, quadro di
 rajada, trovoada, temperatura) com o valor mais provável e o mais gravoso, cor pelo nível de aviso IPMA,
 gráfico de 72 h e medidas a tomar. Logótipos em assets/logo_smpc.png e assets/logo_municipio.png (opcionais).
 """
-REPORTS_VERSION = "2026-12-27b"  # tem de coincidir com app.py
+REPORTS_VERSION = "2026-12-28a"  # tem de coincidir com app.py
 import io
 import statistics
 from datetime import datetime, timedelta, timezone
@@ -280,8 +280,9 @@ def build_pdf(report, now=None):
     # Curto e grosso: avisos em vigor · previsão geral · nível por dia
     from evento_report import hourly, peak, previsao_geral, wrap_rich
     from linguagem import EFEITOS, MEDIDAS, NOMES
-    from realce import draw_rich, rich_lines, warning_card
-    all_w, stale_w = official_warnings(report)
+    from antevisao_avisos import desenhar
+    from realce import draw_rich, rich_lines
+    all_w, _ = official_warnings(report)
     warnings = [w for w in all_w if _t(w["end"]) > now]
     now_l = now.astimezone(LISBON)
     rank = {"Amarelo": 1, "Laranja": 2, "Vermelho": 3}
@@ -304,19 +305,8 @@ def build_pdf(report, now=None):
         return y_ - 3 * mm
 
     y -= 7 * mm
-    y = heading("Avisos em vigor · IPMA, distrito de Leiria", y)
-    if not warnings:
-        c.setFont("DVB", 10.5)
-        c.setFillColor(colors.HexColor("#1e8e3e"))
-        c.drawString(M, y - 4 * mm, "Sem avisos meteorológicos.")
-        y -= 7 * mm
-    for w in sorted(warnings, key=lambda w: (-rank.get(w["level"], 0), w["start"]))[:4]:
-        y = warning_card(c, M, y - 1 * mm, W - 2 * M, w, LISBON, desc_lines=0, size=9.2) - 1 * mm
-    if stale_w:
-        c.setFont("DVB", 8)
-        c.setFillColor(colors.HexColor("#b03a2e"))
-        c.drawString(M, y - 3 * mm, "IPMA indisponível nesta análise: últimos avisos conhecidos — confirme em ipma.pt.")
-        y -= 5 * mm
+    y = heading("Avisos meteorológicos · IPMA e previsão a 72 h", y)
+    y = desenhar(c, report, now, M, y, W - 2 * M)
 
     y -= 5 * mm
     y = heading("Previsão geral · próximos 3 dias", y)

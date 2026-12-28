@@ -17,6 +17,7 @@ import official as official_mod
 import params
 import ui
 import eventos_ui
+import eventos_opcoes
 
 # O Streamlit Cloud pode manter em memória versões antigas dos módulos depois de uma atualização do código:
 # se faltar algo recente, recarregam-se pela ordem das dependências.
@@ -214,7 +215,7 @@ def setting(key):
         return ""
 
 
-REPORTS_VERSION = "2026-12-27b"  # mudar sempre que os relatórios mudam
+REPORTS_VERSION = "2026-12-28a"  # mudar sempre que os relatórios mudam
 
 
 def _fresh(*mods):
@@ -225,29 +226,38 @@ def _fresh(*mods):
             importlib.reload(m)
 
 
-@st.cache_data(show_spinner="A preparar o relatório para eventos…", max_entries=4)
-def event_pdf(generated_at, payload, version=None):
-    """PDF para organizadores de eventos ao ar livre, gerado uma vez por análise."""
-    import importlib
+@st.cache_data(ttl=3600, show_spinner="A obter a previsão para o local do evento…", max_entries=8)
+def event_forecast(generated_at, payload, lat, lon):
+    """Análise com a previsão do ponto escolhido, pedida uma vez por análise e local."""
+    import evento_local
+    return evento_local.previsao(json.loads(payload), lat, lon)
+
+
+@st.cache_data(show_spinner="A preparar o relatório para eventos…", max_entries=12)
+def event_pdf(generated_at, payload, version=None, period=(10, 21), place=None, sea=False):
+    """PDF para organizadores de eventos ao ar livre, gerado uma vez por análise e por opções escolhidas."""
     import evento_report
-    import realce, linguagem
-    _fresh(realce, linguagem, evento_report)
-    return evento_report.build_pdf(json.loads(payload))
+    import antevisao_avisos, realce, linguagem
+    _fresh(antevisao_avisos, realce, linguagem, evento_report)
+    data = json.loads(payload)
+    if place:
+        data = event_forecast(generated_at, payload, place["lat"], place["lon"])
+    return evento_report.build_pdf(data, period=period, place=place, sea=sea)
 
 
 @st.cache_data(show_spinner="A preparar o relatório técnico…", max_entries=4)
 def technical_pdf(generated_at, payload, version=None):
     """PDF técnico, gerado uma vez por análise."""
-    import realce, linguagem, tecnico_report
-    _fresh(realce, linguagem, report_pdf, tecnico_report)
+    import antevisao_avisos, realce, linguagem, tecnico_report
+    _fresh(antevisao_avisos, realce, linguagem, report_pdf, tecnico_report)
     return tecnico_report.build_pdf(json.loads(payload))
 
 
 @st.cache_data(show_spinner="A preparar o relatório…", max_entries=4)
 def executive_pdf(generated_at, payload, version=None):
     """PDF do relatório executivo, gerado uma vez por análise."""
-    import realce, linguagem, tecnico_report
-    _fresh(realce, linguagem, tecnico_report, report_pdf)
+    import antevisao_avisos, realce, linguagem, tecnico_report
+    _fresh(antevisao_avisos, realce, linguagem, tecnico_report, report_pdf)
     return report_pdf.build_pdf(json.loads(payload))
 
 
@@ -321,16 +331,20 @@ def panel():
             st.caption(f"Relatório executivo indisponível nesta análise ({type(error).__name__}).")
     with col_event:
         try:
-            pdf_ev = event_pdf(report["generatedAt"], json.dumps(report, default=str), REPORTS_VERSION)
+            period, place, sea = eventos_opcoes.ler()
+            pdf_ev = event_pdf(report["generatedAt"], json.dumps(report, default=str), REPORTS_VERSION, period, place, sea)
+            name = period.replace("_", "-e-") if isinstance(period, str) else f"{period[0]}h-{period[1]}h"
             st.download_button("Eventos ao ar livre (PDF)", pdf_ev,
-                               f"eventos-ar-livre-obidos-{stamp}.pdf",
+                               f"eventos-ar-livre-obidos-{stamp}-{name}.pdf",
                                mime="application/pdf", key="pdf_evento", type="primary",
                                icon=":material/festival:", width="stretch",
                                help="Uma página para organizadores: comunicação do SMPC (manter / condicionar / encerrar) "
-                                    "com risco, período crítico, efeitos e o que fazer; detalhe hora a hora das 10h às "
-                                    "21h e antevisão a 7 dias, segundo a grelha do SMPC.")
+                                    "com risco, período crítico e o que fazer, e antevisão a 7 dias, segundo a grelha do "
+                                    "SMPC. O período, o local e a agitação marítima escolhem-se nas opções, abaixo.")
         except Exception as error:  # noqa: BLE001
-            st.caption(f"Relatório para eventos indisponível nesta análise ({type(error).__name__}).")
+            st.caption("Não foi possível obter a previsão para o local escolhido. Tente de novo dentro de minutos."
+                       if eventos_opcoes.ler()[1] else
+                       f"Relatório para eventos indisponível nesta análise ({type(error).__name__}).")
     with col_tec:
         try:
             pdf_tec = technical_pdf(report["generatedAt"], json.dumps(report, default=str), REPORTS_VERSION)
@@ -343,6 +357,8 @@ def panel():
                                     "evolução a 72 h e comparação com o observado (nowcast).")
         except Exception as error:  # noqa: BLE001
             st.caption(f"Relatório técnico indisponível nesta análise ({type(error).__name__}).")
+    eventos_opcoes.mostrar()
+
     def events_summary():
         try:
             if not hasattr(eventos_ui.ev, "set_criteria"):  # módulo antigo em memória no Streamlit Cloud

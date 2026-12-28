@@ -19,6 +19,7 @@ import params
 import official as official_mod
 import risk
 import storm
+import tempestade
 
 UTC = timezone.utc
 H = timedelta(hours=1)
@@ -121,13 +122,13 @@ def finite(x):
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
-def load_model(name):
+def load_model(name, lat=LAT, lon=LON):
     service, model, ensemble = SOURCES[name]
     marine = service == "marine"
     wanted = params.MARINE_VARS if marine else params.ATM_VARS
     host = {"forecast": "api", "ensemble": "ensemble-api", "marine": "marine-api"}[service]
     url = f"https://{host}.open-meteo.com/v1/{service}?" + urlencode({
-        "latitude": SEA_LAT if marine else LAT, "longitude": SEA_LON if marine else LON,
+        "latitude": SEA_LAT if marine else lat, "longitude": SEA_LON if marine else lon,
         "models": model, "timezone": "GMT", "past_days": 2, "forecast_days": FORECAST_DAYS.get(name, 9),
         "hourly": ",".join(wanted), **({} if marine else {"wind_speed_unit": "kmh", "precipitation_unit": "mm"}),
     })
@@ -284,6 +285,7 @@ def run(previous, now=None, tracks=True, force_storm=False):
     except Exception as error:
         observed = None
         issues["Observações IPMA"] = str(error)
+    named_storm, _ = tempestade.collect(now, previous.get("named_storm"))
     report = {"generatedAt": now.isoformat(), "anchor": hour.isoformat(), "warnings": official,
               "last_valid_warnings": official if official is not None else previous.get("last_valid_warnings"),
               "issues": issues, "rows": rows, "signal_baseline": signals,
@@ -291,7 +293,8 @@ def run(previous, now=None, tracks=True, force_storm=False):
               "extendedRows": [r for r in rows if r["window"] == "+72 a +168 h"]
                               if extended else previous.get("extendedRows", []),
               "extendedIssues": issues if extended else previous.get("extendedIssues", {}),
-              "storm": storm_report, "observed": observed, "region_warnings": region_list}
+              "storm": storm_report, "observed": observed, "region_warnings": region_list,
+              "named_storm": named_storm}
     try:
         report["meteogram"] = meteogram.build(loaded, SOURCES, now, N_EXPECTED)
     except Exception as error:

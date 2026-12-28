@@ -138,10 +138,6 @@ def hero(report):
             lines.append(f"<span class='worst'>🔴 Mais gravoso: {_fmt(top, top['worst']['value'])} "
                          f"({lvl_txt(top['worst']['level'])})</span> · <span class='likely'>🟢 Mais provável: "
                          f"{_fmt(top, top['likely']['value'])} ({lvl_txt(top['likely']['level'])})</span>")
-        if off and not top["worst"]["level"] and top["metric"] == "Agitação Marítima":
-            lines.append("<span class='small'>O aviso do IPMA tem em conta também o período da ondulação "
-                         "(ondas longas, mais energéticas) e não só a altura: por isso pode haver aviso com alturas "
-                         "abaixo do limiar.</span>")
         if (top.get("verification") or {}).get("text"):
             lines.append("Nowcast: " + top["verification"]["text"])
         comp = (events.compare(risk).get(top["metric"]) or [None])[0]
@@ -381,7 +377,8 @@ HOUR_PARAMS = [  # chave da série, nome, unidade, mais gravoso é o mínimo?, m
     ("Temperatura", "Temperatura", "°C", None, None),
     ("CAPE", "Trovoada (energia CAPE)", "J/kg", False, None),
     ("Visibilidade", "Visibilidade", "m", True, None),
-    ("Ondas", "Ondas (altura significativa)", "m", False, "Agitação Marítima"),
+    ("Potência das ondas", "Ondas (potência)", "kW/m", False, "Agitação Marítima"),
+    ("Ondas", "Ondas (altura significativa)", "m", False, None),
 ]
 
 
@@ -642,7 +639,7 @@ def probability_chart(report, key, horizon):
 
 
 GROUPS = {"Vento": ["Rajada", "Vento médio"], "Precipitação e trovoada": ["Chuva 1h", "Chuva 6h", "CAPE"],
-          "Temperatura, nevoeiro e neve": ["Temperatura", "Visibilidade", "Neve 24h"], "Mar": ["Ondas"]}
+          "Temperatura, nevoeiro e neve": ["Temperatura", "Visibilidade", "Neve 24h"], "Mar": ["Potência das ondas", "Ondas"]}
 
 
 def meteograms(report):

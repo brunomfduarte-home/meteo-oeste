@@ -40,7 +40,7 @@ SOURCES = {
     "Météo-France": ("forecast", "meteofrance_seamless", False),  # AROME (alta resolução) + ARPEGE
     "NOAA GEFS": ("ensemble", "ncep_gefs025", True),
     "ECMWF ENS": ("ensemble", "ecmwf_ifs025_ensemble", True),
-    # Ondas (Open-Meteo Marine): altura significativa para a agitação marítima
+    # Ondas (Open-Meteo Marine): altura e período, para a potência das ondas da agitação marítima
     "MF-Wave": ("marine", "meteofrance_wave", False),
     "ECMWF WAM": ("marine", "ecmwf_wam025", False),
     "GFS-Wave": ("marine", "ncep_gfswave025", False),
@@ -154,6 +154,10 @@ def load_model(name, lat=LAT, lon=LON):
     core = "wave_height" if marine else "precipitation"
     if not series.get(core):
         raise ValueError("Nenhuma variável válida")
+    if marine:
+        series["wave_power"] = params.wave_power(name, series)
+        if not series["wave_power"]:
+            raise ValueError("Sem período das ondas")
     return series
 
 

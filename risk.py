@@ -58,8 +58,8 @@ def _info(metric, loaded, m, start, end):
         x = extreme("wind_speed_10m", max)
         return f"Vento médio máximo {x[0]:g} km/h ({x[1]}) · o aviso usa a rajada" if x else None
     if metric == "Agitação Marítima":
-        x = extreme("swell_wave_height", max)
-        return f"Ondulação (swell) máxima {x[0]:g} m ({x[1]})" if x else None
+        x = extreme("wave_height", max)
+        return f"Altura significativa máxima {x[0]:g} m ({x[1]})" if x else None
     return None
 
 
@@ -100,6 +100,9 @@ def assess_metric(m, metric, loaded, now, official, observed):
             if pk:
                 v, t = pk[0]
                 det[name] = {"value": round(v, 1), "level": params.level(metric, v), "t": t.isoformat()}
+                if metric == "Agitação Marítima":  # altura e período na hora do pico, para as mensagens
+                    det[name].update(hs=round(members[0]["wave_height"][t], 1),
+                                     tp=round(params.peak_period(name, data, t), 1))
             continue
         pk = _peaks(metric, members, start, end)
         if len(pk) < math.ceil(0.8 * m.N_EXPECTED[name]):
@@ -128,7 +131,7 @@ def assess_metric(m, metric, loaded, now, official, observed):
     elif det:
         vals = sorted(det.values(), key=lambda d: s * d["value"])
         mid = vals[len(vals) // 2]
-        likely = {"value": mid["value"], "t": mid["t"]}
+        likely = {k: mid[k] for k in ("value", "t", "hs", "tp") if k in mid}
     if det:
         top = max(det.items(), key=lambda kv: s * kv[1]["value"])
         if worst is None or s * top[1]["value"] > s * worst["value"]:
@@ -188,6 +191,8 @@ def assess_metric(m, metric, loaded, now, official, observed):
         "metric": metric, "label": P["label"], "unit": unit, "level": level_risk, "evidence": evidence,
         "probability": prob, "by_ensemble": ens_probs if levels else {}, "segments": segments, "onset": onset,
         "likely": likely, "worst": worst, "extreme": extreme, "deterministic": det,
+        # agitação marítima: altura (m) e período de pico (s) das ondas na hora do pico mais provável
+        **({"height": {"value": likely["hs"], "t": likely["t"], "period": likely["tp"]}} if "hs" in (likely or {}) else {}),
         "official": matching, "nowcast": nowcast, "info": _info(metric, loaded, m, start, end),
         "criterion": P["crit"],
         "agreement": {"grade": grade, "target": target, "share": share, "spread": spread,

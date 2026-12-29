@@ -1,17 +1,17 @@
 """Opções do relatório de eventos ao ar livre no painel: período, local (ponto no mapa) e agitação marítima."""
-REPORTS_VERSION = "2026-12-28a"  # tem de coincidir com app.py
+REPORTS_VERSION = "2026-12-29a"  # tem de coincidir com app.py
 import streamlit as st
 
 import evento_local
-from evento_report import DEFAULT_PLACE
+from evento_report import DEFAULT_PLACE, DIA_TODO
 
-PERIODOS = {"Horas à escolha": None, "Dia e noite": "dia_noite", "Só dia": "dia", "Só noite": "noite"}
+PERIODOS = {"24 horas": DIA_TODO, "Horas à escolha": None}
 
 
 def ler():
-    """(período, local ou None para o habitual, mar) escolhidos; por defeito 10h–21h na cerca da muralha."""
+    """(período, local ou None para o habitual, mar) escolhidos; por defeito as 24 horas na cerca da muralha."""
     s = st.session_state
-    period = PERIODOS.get(s.get("ev_periodo") or "Horas à escolha") or (s.get("ev_h0", 10), s.get("ev_h1", 21))
+    period = PERIODOS.get(s.get("ev_periodo") or "24 horas", DIA_TODO) or (s.get("ev_h0", 10), s.get("ev_h1", 21))
     place = None
     if s.get("ev_outro_local") and s.get("ev_ponto"):
         lat, lon = s["ev_ponto"]
@@ -43,8 +43,8 @@ def mostrar():
         a, b, c = st.columns([3, 1, 1], vertical_alignment="bottom")
         with a:
             escolha = st.radio("Período do evento", list(PERIODOS), horizontal=True, key="ev_periodo",
-                               help="Só dia: do nascer ao pôr do sol. Só noite: do pôr ao nascer do sol. "
-                                    "Dia e noite: os dois períodos em separado.")
+                               help="24 horas: cada dia completo, das 0h às 24h. "
+                                    "Horas à escolha: só o horário do evento.")
         if PERIODOS[escolha] is None:
             horas = list(range(24))
             with b:

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 import evento_report as ev
 
-H0, H1 = 10, 21
+H0, H1 = ev.DIA_TODO
 DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 COLORS = {0: ("#2e8b3d", "#ffffff"), 1: ("#f5d000", "#1d2433"), 2: ("#ef7d00", "#1d2433"), 3: ("#c8102e", "#ffffff")}
 
@@ -46,7 +46,7 @@ def advice(days):
         return "info", (f"Sem necessidade de relatório nos próximos 3 dias. **Acompanhar** "
                         f"{', '.join(name(d) for d in far)}: nível previsto ≥ amarelo — emitir quando entrar nos 3 dias.")
     return "success", ("Sem necessidade de relatório para organizadores: nenhum critério atingido nos próximos 7 dias "
-                       "(horário 10h–21h). O relatório pode ser impresso a pedido.")
+                       "(24 horas de cada dia). O relatório pode ser impresso a pedido.")
 
 
 
@@ -67,7 +67,7 @@ def feed(report):
         "emitir_relatorio": tipo == "emitir",
         "nivel": top, "cor": cor[top],
         "mensagem": plain,
-        "horario": f"{H0}h–{H1}h",
+        "horario": "0h–24h",
         "dias": [{
             "data": d["date"].isoformat(), "nivel": d["dec"]["level"], "cor": cor[d["dec"]["level"]],
             "proposta": ev.DECISION[d["dec"]["level"]][0],

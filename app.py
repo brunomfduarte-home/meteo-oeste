@@ -216,7 +216,7 @@ def setting(key):
         return ""
 
 
-REPORTS_VERSION = "2026-12-28a"  # mudar sempre que os relatórios mudam
+REPORTS_VERSION = "2026-12-29a"  # mudar sempre que os relatórios mudam
 
 
 def _fresh(*mods):
@@ -235,7 +235,7 @@ def event_forecast(generated_at, payload, lat, lon):
 
 
 @st.cache_data(show_spinner="A preparar o relatório para eventos…", max_entries=12)
-def event_pdf(generated_at, payload, version=None, period=(10, 21), place=None, sea=False):
+def event_pdf(generated_at, payload, version=None, period=(0, 23), place=None, sea=False):
     """PDF para organizadores de eventos ao ar livre, gerado uma vez por análise e por opções escolhidas."""
     import evento_report
     import antevisao_avisos, realce, linguagem
@@ -329,16 +329,15 @@ def panel():
                                f"relatorio-meteorologico-obidos-{stamp}.pdf",
                                mime="application/pdf", key="pdf_exec", type="primary",
                                icon=":material/picture_as_pdf:", width="stretch",
-                               help="Uma página para o executivo municipal, em linguagem simples: em resumo (o que esperar, "
-                                    "o que pode acontecer, o que propomos), avisos IPMA, dia a dia, gráfico de 72 h, "
-                                    "antevisão a 7 dias e últimas 24 h observadas.")
+                               help="Uma página para o executivo municipal: avisos meteorológicos, próximos 3 dias "
+                                    "com o que fazer, e os 4 dias seguintes.")
         except Exception as error:  # o relatório não pode parar o painel
             st.caption(f"Relatório executivo indisponível nesta análise ({type(error).__name__}).")
     with col_event:
         try:
             period, place, sea = eventos_opcoes.ler()
             pdf_ev = event_pdf(report["generatedAt"], json.dumps(report, default=str), REPORTS_VERSION, period, place, sea)
-            name = period.replace("_", "-e-") if isinstance(period, str) else f"{period[0]}h-{period[1]}h"
+            name = "24h" if period == (0, 23) else f"{period[0]}h-{period[1]}h"
             st.download_button("Eventos ao ar livre (PDF)", pdf_ev,
                                f"eventos-ar-livre-obidos-{stamp}-{name}.pdf",
                                mime="application/pdf", key="pdf_evento", type="primary",

@@ -1,5 +1,5 @@
 """Texto com negrito automático em valores, intensidades e horas (PDF)."""
-REPORTS_VERSION = "2026-12-28a"  # tem de coincidir com app.py
+REPORTS_VERSION = "2026-12-29a"  # tem de coincidir com app.py
 from reportlab.lib import colors
 import re
 
@@ -30,8 +30,9 @@ def rich(s):
 def rich_lines(c, s, size, width, base_bold=False):
     """Quebra o texto em linhas com palavras marcadas (negrito ou não)."""
     words = []
+    s = re.sub(r"(?<=\d) (?=°C|km/h|mm\b)", "\u00a0", s)  # o valor não se separa da unidade
     for seg, b in rich(s):
-        for k, w_ in enumerate(re.split(r"(\s+)", seg)):
+        for k, w_ in enumerate(re.split(r"([ \n]+)", seg)):
             if not w_ or w_.isspace():
                 if words:
                     words[-1] = (words[-1][0], words[-1][1], True)
@@ -39,10 +40,14 @@ def rich_lines(c, s, size, width, base_bold=False):
             words.append((w_, b or base_bold, False))
     lines, line, lw = [], [], 0
     sp = c.stringWidth(" ", "DV", size)
-    for w_, b, space_after in words:
-        ww = c.stringWidth(w_, "DVB" if b else "DV", size)
+    larg = [c.stringWidth(w_, "DVB" if b else "DV", size) for w_, b, _ in words]
+    for k, (w_, b, space_after) in enumerate(words):
+        ww = larg[k]
         add = ww + (sp if line and line[-1][2] else 0)
-        if line and lw + add > width and line[-1][2]:
+        fim = k  # a pontuação colada à palavra passa de linha com ela
+        while not words[fim][2] and fim < len(words) - 1:
+            fim += 1
+        if line and line[-1][2] and lw + add + sum(larg[k + 1:fim + 1]) > width:
             lines.append(line)
             line, lw = [], 0
             add = ww

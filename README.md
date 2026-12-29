@@ -24,7 +24,7 @@ Nos gráficos: **verde = mais provável**, **vermelho tracejado = mais gravoso**
 
 ## Relatório executivo (PDF)
 
-Botão «📄 Relatório executivo · 3 dias + antevisão a 7 dias (PDF)» no topo do painel (`report.py`): uma página A4 com os logótipos do SMPC e do Município, o estado geral a 72 h, os avisos IPMA em vigor no distrito de Leiria, um quadro dia a dia (hoje, amanhã, depois de amanhã) com chuva no dia, chuva máxima em 1 h, vento médio, rajada, trovoada e temperatura mínima/máxima (valor mais provável e, entre parênteses, o mais gravoso; cor pelo nível IPMA e ⚠ quando o cenário mais gravoso atinge um nível de aviso), um gráfico de 72 h com 00h e 12h e uma linha a separar os dias, a antevisão a 7 dias (chuva, rajada, temperatura, trovoada e confiança) e as medidas a tomar. O painel mostra a mesma antevisão a 7 dias por baixo do quadro-resumo. Logótipos em `assets/`.
+Botão «Relatório executivo (PDF)» no topo do painel (`report.py`): uma página A4 com os avisos meteorológicos emitidos e previstos, uma linha por cada um dos próximos 3 dias (nível, chuva, rajadas, temperatura e o que fazer) e os 4 dias seguintes. Só há nível com aviso do IPMA ou previsão muito provável (`certeza.py`). Gráficos, cenários e efeitos estão no relatório técnico.
 
 ## Mapa · observações e avisos
 
@@ -106,4 +106,4 @@ Para testar as trajetórias sem tempestade em curso: Actions → *Meteorologia S
 
 `antevisao_avisos.py` escreve, nos três relatórios e no destaque do painel (`destaque.py`), os avisos do IPMA emitidos e as previsões «com critérios para aviso meteorológico». Uma previsão só é anunciada quando é muito provável, pela regra de `certeza.py`: probabilidade média dos ensembles de 80 % ou mais e a maioria dos modelos no mesmo nível; sem ensembles (ondas, chuva em 1 h), 80 % ou mais dos modelos, com um mínimo de três. Os valores mudam-se no topo desse ficheiro. A análise grava o resultado em `certain` (por parâmetro, até às 72 h) e em `trend` (das 72 h às 168 h, `tendencia.py`). O nome da tempestade (`tempestade.py`) só aparece quando consta de um comunicado do IPMA em vigor para o continente.
 
-No relatório de eventos escolhem-se o período (horas, dia, noite ou ambos), a inclusão da agitação marítima e o local, no mapa; por defeito, a cerca da muralha da vila de Óbidos.
+No relatório de eventos escolhem-se o período (as 24 horas de cada dia, por defeito, ou horas à escolha), a inclusão da agitação marítima e o local, no mapa; por defeito, a cerca da muralha da vila de Óbidos.

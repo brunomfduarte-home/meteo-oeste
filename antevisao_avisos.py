@@ -5,7 +5,7 @@ Uma linha por fenómeno, sem confundir as duas situações:
 - «Previsão com critérios para aviso amarelo»: é muito provável (certeza.py) que se atinjam os critérios do
   IPMA nas próximas 72 h, mas o aviso não foi emitido para essa hora ou esse nível.
 """
-REPORTS_VERSION = "2026-12-28a"  # tem de coincidir com app.py
+REPORTS_VERSION = "2026-12-29a"  # tem de coincidir com app.py
 import statistics
 from datetime import timedelta
 from pathlib import Path
@@ -181,6 +181,24 @@ def linhas(report, now, mar=True):
                         "nivel": official.LEVEL_N[w["level"]], "quando": periodo(w["start"], w["end"]),
                         "valor": "", "pico": "", "inicio": w["start"]})
     return sorted(out, key=lambda x: (-x["nivel"], not x["emitido"], x["inicio"]))
+
+
+def episodios(report, now):
+    """[(métrica, nível, início, fim)] dos avisos do IPMA e das previsões muito prováveis até às 168 h.
+    Serve para dizer o nível de cada dia, coerente com linhas() e tendencias()."""
+    avisos = report["warnings"] if report.get("warnings") is not None else report.get("last_valid_warnings") or []
+    vigor = [w for w in avisos if dt(w["end"]) > now]
+    out = [(params.metric_for(w["phenomenon"]), official.LEVEL_N[w["level"]], dt(w["start"]), dt(w["end"]))
+           for w in vigor]
+    for i in (report.get("risk") or {}).get("items", []):
+        p = _previsao(i, report, now) if "error" not in i else None
+        if p and p["t"] and any(
+                params.matches(p["metric"], w["phenomenon"]) and official.LEVEL_N[w["level"]] >= p["nivel"]
+                and dt(w["start"]) <= p["t"] <= dt(w["end"]) + timedelta(hours=1) for w in vigor):
+            continue  # o mesmo episódio, já com aviso: vale o período do IPMA
+        if p and (p["janela"] or p["t"]):
+            out.append((p["metric"], p["nivel"], *(p["janela"] or (p["t"], p["t"] + timedelta(hours=1)))))
+    return out + [(x["metric"], x["level"], dt(x["from"]) + timedelta(hours=1), dt(x["to"])) for x in tendencia.calcular(report, now)]
 
 
 def nivel_mar(report, a, b):

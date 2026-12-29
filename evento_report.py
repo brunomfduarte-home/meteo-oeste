@@ -1,12 +1,12 @@
 """Relatório para organizadores de eventos ao ar livre (PDF, 1 página A4).
 
-- 3 dias, hora a hora entre as 10h e as 21h: chuva, rajada, vento médio, temperatura e trovoada,
+- 3 dias, hora a hora, nas 24 horas ou no período do evento: chuva, rajada, vento médio, temperatura e trovoada,
   com valores, setas (sobe / desce / estável) e cores; picos indicados por período ("12h–15h").
 - Avisos IPMA em vigor e possíveis (análise multimodelo), com as cores oficiais.
 - Antevisão a 7 dias e últimas 24 h observadas (estações IPMA) com previsto vs observado.
 - Medidas de autoproteção para a organização, ajustadas aos fenómenos previstos.
 """
-REPORTS_VERSION = "2026-12-28a"  # tem de coincidir com app.py
+REPORTS_VERSION = "2026-12-29a"  # tem de coincidir com app.py
 import io
 import statistics
 from datetime import datetime, timedelta, timezone
@@ -18,7 +18,6 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
 import params
-from sol import nascer_por
 from diario import _t, daily
 from report import LOGOS, NAVY, _fonts, official_warnings
 from smpc_meteo import LAT, LISBON, LON
@@ -211,21 +210,17 @@ def warnings_for(report, day):
 DEFAULT_PLACE = {"nome": "Cerca da muralha, vila de Óbidos", "lat": LAT, "lon": LON}
 
 
-# Períodos do evento: horas contadas desde as 0h do dia em que começa (26 = 2h do dia seguinte)
-def periods(day, spec, place=None):
-    """[(nome, h0, h1, texto das horas)] de «dia_noite», «dia», «noite» ou (hora de início, hora de fim)."""
-    if isinstance(spec, (tuple, list)):
-        h0, h1 = spec
-        if h1 <= h0:
-            h1 += 24  # atravessa a meia-noite
-        return [("", h0, h1, f"{h0}h–{h1 % 24}h")]
-    at = (place["lat"], place["lon"]) if place else ()
-    rise, set_ = nascer_por(day, *at)
-    next_rise = nascer_por(day + timedelta(days=1), *at)[0]
-    hm = lambda t: f"{t.hour}h{t.minute:02d}"
-    out = [("Dia", rise.hour, set_.hour, f"{hm(rise)}–{hm(set_)}"),
-           ("Noite", set_.hour, next_rise.hour + 24, f"{hm(set_)}–{hm(next_rise)}")]
-    return {"dia_noite": out, "dia": out[:1], "noite": out[1:]}[spec]
+DIA_TODO = (0, 23)  # as 24 horas do dia (última hora incluída)
+
+
+def horas(period):
+    """(h0, h1, texto) do período do evento, em horas desde as 0h desse dia (26 = 2h do dia seguinte)."""
+    h0, h1 = period
+    if tuple(period) == DIA_TODO:
+        return h0, h1, "24 horas"
+    if h1 <= h0:
+        h1 += 24  # atravessa a meia-noite
+    return h0, h1, f"{h0}h–{h1 % 24}h"
 
 
 def hour_from(now, day):
@@ -604,7 +599,7 @@ def day_summary(c, x, y, W, day, k, rows, report, now_):
 
 
 def day_grid(c, x, y, W, day, i, rows, report, now_):
-    """Um dia em faixas horizontais (10h–21h): cor = intensidade; valor escrito só no pico."""
+    """Um dia em faixas horizontais (horas do evento): cor = intensidade; valor escrito só no pico."""
     warn = warnings_for(report, day)
     top = max([w["level"] for w in warn if not w["marine"]] + [0])
     hdr_col = params.WARN_COLORS.get(top, NAVY)
@@ -892,11 +887,16 @@ EFFECTS = TEXT  # compatibilidade (guarda de módulos antigos)
 WIND_GRID = GRID["gust"]
 
 
+def _fim(h):
+    """Hora de fim de um período: a meia-noite escreve-se 24h."""
+    return "24h" if h == 24 else f"{h % 24}h"
+
+
 def _window(rows, test):
     hs = [r["h"] for r in rows if test(r)]
     if not hs:
         return None
-    return f"{min(hs) % 24}h–{(max(hs) + 1) % 24}h"
+    return f"{min(hs) % 24}h–{_fim(max(hs) + 1)}"
 
 
 def _spans(rows, test):
@@ -907,7 +907,7 @@ def _spans(rows, test):
             spans[-1][1] = h + 1
         else:
             spans.append([h, h + 1])
-    out = [f"entre as {a % 24}h e as {b % 24}h" for a, b in spans]
+    out = [f"entre as {a % 24}h e as {_fim(b)}" for a, b in spans]
     return ", ".join(out[:-1]) + (" e " if len(out) > 1 else "") + out[-1] if out else ""
 
 
@@ -989,7 +989,7 @@ def decision(rows, warn, antecedent=None, sea=0):
     if lv and wet:
         lv = min(3, lv + 1)  # terreno encharcado: sobe um nível
     if lv:
-        hz.append((lv, "rain6", f(r6), f"{rows[i6]['h'] % 24}h–{(rows[min(i6 + 5, len(rows) - 1)]['h'] + 1) % 24}h"))
+        hz.append((lv, "rain6", f(r6), f"{rows[i6]['h'] % 24}h–{_fim(rows[min(i6 + 5, len(rows) - 1)]['h'] + 1)}"))
 
     st = [r for r in rows if r.get("storm")]
     lv = max(CRITERIA[MODE["name"]]["storm_forecast"] if st else 0, CRITERIA[MODE["name"]]["off"][off.get("storm", 0)])
@@ -1061,8 +1061,8 @@ LAYOUT = {"extra": 0.0, "free": 0.0}
 STRETCH_UNITS = 16  # 3 linhas da comunicação (×2) + 6 linhas do quadro + 7 dias + 3 intervalos
 
 
-def build_pdf(report, start_day=None, period=(10, 21), now=None, criteria="smpc", sea=False, place=None):
-    """period: (início, fim), «dia_noite», «dia» ou «noite». sea=True: evento junto ao mar ou à lagoa.
+def build_pdf(report, start_day=None, period=DIA_TODO, now=None, criteria="smpc", sea=False, place=None):
+    """period: (hora de início, hora de fim); por defeito, as 24 horas de cada dia. sea=True: evento junto ao mar ou à lagoa.
     place: {nome, lat, lon}; o relatório já tem de trazer a previsão desse ponto (ver evento_local.py).
     Gera o PDF em duas passagens: a primeira mede o espaço livre, a segunda distribui-o pela página."""
     set_criteria(criteria)
@@ -1076,18 +1076,14 @@ def build_pdf(report, start_day=None, period=(10, 21), now=None, criteria="smpc"
         set_criteria("smpc")
 
 
-def _build_pdf(report, start_day=None, period=(10, 21), now=None, sea=False, place=None):
+def _build_pdf(report, start_day=None, period=DIA_TODO, now=None, sea=False, place=None):
     _fonts()
     now = now or datetime.now(UTC)
     today = now.astimezone(LISBON).date()
-    # períodos por realizar ou em curso: o que já terminou não entra (de madrugada conta a noite que começou ontem)
+    h0, h1, hours = horas(period)
+    # dias por realizar ou em curso: o que já terminou não entra (de madrugada conta a noite que começou ontem)
     first = start_day or today - timedelta(days=1)
-    n = len(periods(today, period, place))
-    slots = [(d, *p) for d in (first + timedelta(days=k) for k in range(5)) for p in periods(d, period, place)
-             if start_day or p[2] >= hour_from(now, d)][:3 * n]
-    hours = periods(slots[0][0], period, place)[0][3] if n == 1 else "dia e noite"
-    if n == 1 and slots[0][1]:
-        hours = f"{slots[0][1].lower()}, {hours}"
+    days = [d for d in (first + timedelta(days=k) for k in range(5)) if start_day or h1 >= hour_from(now, d)][:3]
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     W, H = A4
@@ -1121,10 +1117,10 @@ def _build_pdf(report, start_day=None, period=(10, 21), now=None, sea=False, pla
     from antevisao_avisos import desenhar, nivel_mar
     from realce import draw_rich, rich_lines
     E = LAYOUT["extra"]
-    data = []  # (dia, nome do período, h0, horas, linhas por realizar)
-    for d, name, h0, h1, hrs in slots:
+    data = []  # (dia, linhas por realizar)
+    for d in days:
         rows = hourly(report, d, h0, h1)
-        data.append((d, name, h0, h1, hrs, [r for r in rows if r["h"] >= hour_from(now, d)] or rows))
+        data.append((d, [r for r in rows if r["h"] >= hour_from(now, d)] or rows))
 
     pages = [1]
 
@@ -1150,14 +1146,8 @@ def _build_pdf(report, start_day=None, period=(10, 21), now=None, sea=False, pla
     y -= 5 * mm + E
     y = heading(f"Previsão geral · próximos 3 dias · {hours}", y)
     y -= 4.5 * mm
-    for name in (p[0] for p in periods(today, period, place)):
-        mine = [x for x in data if x[1] == name]
-        if not mine:
-            continue
-        txt = previsao_geral(report, [x[0] for x in mine], [x[5] for x in mine], now)
-        y = wrap_rich(c, (f"{name}: " + txt[0].lower() + txt[1:]) if n > 1 else txt, M, y, W - 2 * M, 10.5 if n == 1 else 9.6,
-                      5 * mm if n == 1 else 4.6 * mm)
-        y -= 0 if n == 1 else 1 * mm
+    txt = previsao_geral(report, [d for d, _ in data], [rows for _, rows in data], now)
+    y = wrap_rich(c, txt, M, y, W - 2 * M, 10.5, 5 * mm)
 
     # Proposta do SMPC por dia
     y -= 5 * mm + E
@@ -1165,8 +1155,8 @@ def _build_pdf(report, start_day=None, period=(10, 21), now=None, sea=False, pla
     y -= 1.5 * mm
     bw = 36 * mm
     lw = 40 * mm
-    small, big, lead = (9.6, 13 * mm, 4.4 * mm) if n == 1 else (8.6, 11 * mm, 3.8 * mm)
-    for k, (d, name, h0, h1, hrs, live) in enumerate(data):
+    small, big, lead = 9.6, 13 * mm, 4.4 * mm
+    for k, (d, live) in enumerate(data):
         dec = decision(live, period_warnings(report, d, live[0]["h"], h1), antecedent_rain(report, d, live[0]["h"]),
                        sea_level(d, live[0]["h"], h1))
         word, col, tc = DECISION[dec["level"]]
@@ -1184,15 +1174,15 @@ def _build_pdf(report, start_day=None, period=(10, 21), now=None, sea=False, pla
         c.rect(M, y - hgt, W - 2 * M, hgt, stroke=0, fill=1)
         off_ = (d - today).days
         when_ = f"Ontem {d:%d/%m}" if off_ == -1 else label(d, off_)
-        if name or tuple(period) != (10, 21):
+        if tuple(period) != DIA_TODO:
             text(c, M + 2 * mm, y - hgt / 2 + 0.2 * mm, when_, 11, True, NAVY)
-            text(c, M + 2 * mm, y - hgt / 2 - 3.8 * mm, f"{name} · {hrs}" if name else hrs, 8.2, False, "#444444")
+            text(c, M + 2 * mm, y - hgt / 2 - 3.8 * mm, hours, 8.2, False, "#444444")
         else:
             text(c, M + 2 * mm, y - hgt / 2 - 1.6 * mm, when_, 11.5, True, NAVY)
         c.setFillColor(colors.HexColor(col))
         c.roundRect(M + lw, y - hgt + 2 * mm, bw, hgt - 4 * mm, 2 * mm, stroke=0, fill=1)
         text(c, M + lw + bw / 2, y - hgt / 2 - 1.6 * mm, word, 11.5 if len(word) < 12 else 10, True, tc, "center")
-        yy = y - (hgt - lead * len(lines)) / 2 - (3.2 if n == 1 else 2.8) * mm
+        yy = y - (hgt - lead * len(lines)) / 2 - 3.2 * mm
         for ln in lines:
             draw_rich(c, tx, yy, ln, small, "#1f1f1f")
             yy -= lead
@@ -1204,18 +1194,15 @@ def _build_pdf(report, start_day=None, period=(10, 21), now=None, sea=False, pla
     # Antevisão 7 dias
     week = daily(report, now, 7)
     ch = 13 * mm + LAYOUT["extra"]
-    if y - (ch + 5 * mm) * n < 17 * mm:  # muitos avisos e textos longos: continua noutra página
+    if y - ch - 5 * mm < 17 * mm:  # muitos avisos e textos longos: continua noutra página
         new_page()
-    for p_ in range(n if week else 0):
-        name = periods(today, period, place)[p_][0]
-        text(c, M, y, ("Antevisão a 7 dias · proposta para o horário do evento "
-                       f"({(name.lower() + ', ' if name else '') + periods(today, period, place)[p_][3]})"), 9, True, NAVY)
+    if week:
+        text(c, M, y, f"Antevisão a 7 dias · proposta para cada dia ({hours})", 9, True, NAVY)
         y -= 1.5 * mm
         cw = (W - 2 * M) / len(week)
         for k, d in enumerate(week):
             bx = M + k * cw
             # mesma regra da comunicação: horário do evento, valor mais provável, avisos IPMA e chuva antecedente
-            _, h0, h1, _ = periods(d["date"], period, place)[p_]
             ev = [r for r in hourly(report, d["date"], h0, h1) if r.get("gust") is not None or r.get("rain") is not None]
             ev = [r for r in ev if r["h"] >= hour_from(now, d["date"])] or ev
             full = len(ev) > (h1 - h0) / 2 or k == 0  # para lá do meteograma ficam os valores diários
@@ -1241,7 +1228,7 @@ def _build_pdf(report, start_day=None, period=(10, 21), now=None, sea=False, pla
             ptxt = f" ({round(pr * 100)}%)" if pr is not None else ""
             text(c, bx + cw / 2, y - 6.2 * mm - LAYOUT["extra"] / 2, f"☂ {f(rain, 0)} mm{ptxt} · ≋ {f(gust)}", 6.4, False, tc, "center")
             text(c, bx + cw / 2, y - 9.3 * mm - LAYOUT["extra"] * 2 / 3, f"☀ {f(tmin)}–{f(tmax)} °C", 6.6, False, tc, "center")
-        y -= ch + (3 if n == 1 else 5) * mm
+        y -= ch + 3 * mm
 
     LAYOUT["y_end"] = y
     crit_rows = [("Proposta", "MANTER", "CONDICIONAR", "ENCERRAR", "ENCERRAR"),

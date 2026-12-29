@@ -33,7 +33,7 @@ CRITERIA_MD = """
 | 🟠 Laranja | **Encerrar** | 61–90 km/h ou aviso amarelo IPMA | 10–20 mm ou aviso amarelo | 30–40 mm | primeiro trovão ou aviso amarelo |
 | 🔴 Vermelho | **Encerrar** e evacuar | > 90 km/h ou aviso laranja/vermelho | > 20 mm ou aviso laranja/vermelho | > 40 mm | aviso laranja/vermelho |
 
-Basta um critério para aplicar o nível · horário do evento 10h–21h · valor mais provável · calor e frio pelos avisos IPMA
+Basta um critério para aplicar o nível · 24 horas de cada dia · valor mais provável · calor e frio pelos avisos IPMA
 (Leiria) · com mais de 30 mm nas 48 h anteriores a chuva em 6 h sobe um nível · vale o limite do fabricante se for mais
 baixo (insufláveis 38 km/h) · medir o vento no local.
 
@@ -61,7 +61,7 @@ def summary(report):
         "Dias 4 a 7 · antevisão</div>"
         f"<div style='display:flex;gap:6px;flex-wrap:wrap'>{far}</div></div></div>",
         unsafe_allow_html=True)
-    st.caption(f"Proposta do SMPC para o horário 10h–21h, previsão de {now:%d/%m %Hh%M}. "
+    st.caption(f"Proposta do SMPC para as 24 horas de cada dia, previsão de {now:%d/%m %Hh%M}. "
                "Passe o rato sobre um dia para ver o risco.")
     with st.expander("Critérios do SMPC para eventos ao ar livre e quando emitir o relatório"):
         st.markdown(CRITERIA_MD)
